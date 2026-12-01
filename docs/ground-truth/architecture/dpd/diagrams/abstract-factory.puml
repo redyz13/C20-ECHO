@@ -1,0 +1,117 @@
+@startuml
+' Source: C20_E.C.H.O._DPD.pdf, v1.0.0, §1.1, p. 6.
+' Illustrative UML example; class and method signatures are not literal implementation requirements.
+skinparam classAttributeIconSize 0
+hide empty members
+
+class GestioneAccessoControl {
+  -factory: ServiziEsterniFactory
+  -auth: IAuth
+  +autenticaConSpidCie(credenziali: Credenziali): SessioneUtente
+}
+
+class GestioneHelperControl {
+  -factory: ServiziEsterniFactory
+  -entiPartner: IEntiPartner
+  +verificaAbilitazione(helper: Helper, abilitazione: Abilitazione): boolean
+}
+
+class GestioneEscalationControl {
+  -factory: ServiziEsterniFactory
+  -serviziEsterni: IServiziEsterni
+  -geolocalizzazione: IGeolocalizzazione
+  +trasferisciPresaInCarico(procedura: ProceduraEscalation): boolean
+}
+
+interface IAuth {
+  +autentica(credenziali: Credenziali): Utente
+}
+
+interface IEntiPartner {
+  +verificaAbilitazioneHelper(codiceEntePartner: String, idUtente: String, nomeAbilitazione: String): boolean
+  +verificaAbilitazioneSupervisor(codiceEntePartner: String, idUtente: String, nomeAbilitazione: String): boolean
+}
+
+interface IServiziEsterni {
+  +trasferisciPresaInCarico( datiNecessari: DatiEmergenza): boolean
+}
+
+interface IGeolocalizzazione {
+  +rilevaPosizione( idDispositivo: String): Posizione
+}
+
+interface ServiziEsterniFactory {
+  +creaAuth(): IAuth
+  +creaEntiPartner(): IEntiPartner
+  +creaServiziEmergenza(): IServiziEsterni
+  +creaGeolocalizzazione(): IGeolocalizzazione
+}
+
+class MockServiziEsterniFactory {
+  +creaAuth(): IAuth
+  +creaEntiPartner(): IEntiPartner
+  +creaServiziEmergenza(): IServiziEsterni
+  +creaGeolocalizzazione(): IGeolocalizzazione
+}
+
+class ServiziEsterniRealiFactory <<future>> {
+  +creaAuth(): IAuth
+  +creaEntiPartner(): IEntiPartner
+  +creaServiziEmergenza(): IServiziEsterni
+  +creaGeolocalizzazione(): IGeolocalizzazione
+}
+
+class MockSpidCie {
+}
+
+class SpidCieClient <<future>> {
+}
+
+class MockEntiPartner {
+}
+
+class EntiPartnerClient <<future>> {
+}
+
+class MockServiziEmergenza {
+}
+
+class ServiziEmergenzaClient <<future>> {
+}
+
+class MockGeolocalizzazione {
+}
+
+class GeolocalizzazioneClient <<future>> {
+}
+
+MockServiziEsterniFactory ..|> ServiziEsterniFactory : <<implement>>
+ServiziEsterniRealiFactory ..|> ServiziEsterniFactory : <<implement>>
+GestioneAccessoControl ..> ServiziEsterniFactory : <<use>>
+GestioneAccessoControl ..> IAuth : <<use>>
+GestioneHelperControl ..> ServiziEsterniFactory : <<use>>
+GestioneHelperControl ..> IEntiPartner : <<use>>
+GestioneEscalationControl ..> ServiziEsterniFactory : <<use>>
+GestioneEscalationControl ..> IServiziEsterni : <<use>>
+GestioneEscalationControl ..> IGeolocalizzazione : <<use>>
+MockSpidCie ..|> IAuth : <<implement>>
+SpidCieClient ..|> IAuth : <<implement>>
+MockServiziEsterniFactory ..> MockSpidCie : <<create>>
+ServiziEsterniRealiFactory ..> SpidCieClient : <<create>>
+MockEntiPartner ..|> IEntiPartner : <<implement>>
+EntiPartnerClient ..|> IEntiPartner : <<implement>>
+MockServiziEsterniFactory ..> MockEntiPartner : <<create>>
+ServiziEsterniRealiFactory ..> EntiPartnerClient : <<create>>
+MockServiziEmergenza ..|> IServiziEsterni : <<implement>>
+ServiziEmergenzaClient ..|> IServiziEsterni : <<implement>>
+MockServiziEsterniFactory ..> MockServiziEmergenza : <<create>>
+ServiziEsterniRealiFactory ..> ServiziEmergenzaClient : <<create>>
+MockGeolocalizzazione ..|> IGeolocalizzazione : <<implement>>
+GeolocalizzazioneClient ..|> IGeolocalizzazione : <<implement>>
+MockServiziEsterniFactory ..> MockGeolocalizzazione : <<create>>
+ServiziEsterniRealiFactory ..> GeolocalizzazioneClient : <<create>>
+
+note right of ServiziEsterniRealiFactory
+  Future extension only; outside current implementation scope.
+end note
+@enduml

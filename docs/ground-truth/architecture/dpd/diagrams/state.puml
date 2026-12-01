@@ -1,0 +1,102 @@
+@startuml
+' Source: C20_E.C.H.O._DPD.pdf, v1.0.0, §1.2, p. 8.
+' Illustrative UML example; class and method signatures are not literal implementation requirements.
+skinparam classAttributeIconSize 0
+hide empty members
+
+class GestioneRichiesteControl {
+  -richiestaDAO: RichiestaDiAiutoDAO
+  +inviaRichiesta(caller: Caller, categorie: List<String>, descrizione: String, canale: String): RichiestaAscolto
+  +gestisciEsitoProposte(richiesta: RichiestaAscolto)
+  +accettaProposta(richiesta: RichiestaAscolto, helper: Helper)
+  +annullaRichiesta(richiesta: RichiestaAscolto)
+  +notificaSessioneTerminata(richiesta: RichiestaAscolto)
+  +notificaFeedbackRegistrato(richiesta: RichiestaAscolto, feedback: Feedback)
+}
+
+class RichiestaAscolto {
+  -idRichiesta: String
+  -categorie: List<String>
+  -descrizione: String
+  -categoriaEtaCaller: String
+  -canaleDesiderato: String
+  -stato: StatoRichiesta
+  -timestampCreazione: DateTime
+  +invia()
+  +esitiGruppoEsaminati(altriHelperDisponibili: boolean)
+  +helperAccetta(helper: Helper)
+  +annulla()
+  +scadenzaTimeoutComplessivo()
+  +scadenzaTimeoutRiconnessione()
+  +terminaSessione()
+  +inviaFeedback(feedback: Feedback)
+  ~setStato(nuovoStato: StatoRichiesta)
+  +getStato(): String
+}
+
+abstract class StatoRichiesta {
+  +invia(r: RichiestaAscolto)
+  +esitiGruppoEsaminati(r: RichiestaAscolto, altriHelperDisponibili: boolean)
+  +helperAccetta(r: RichiestaAscolto, helper: Helper)
+  +annulla(r: RichiestaAscolto)
+  +scadenzaTimeoutComplessivo(r: RichiestaAscolto)
+  +scadenzaTimeoutRiconnessione(r: RichiestaAscolto)
+  +terminaSessione(r: RichiestaAscolto)
+  +inviaFeedback(r: RichiestaAscolto, feedback: Feedback)
+  {abstract} +getNome(): String
+}
+
+class StatoCreata {
+  +invia(r)
+  +getNome(): String
+}
+
+class StatoInAttesa {
+  +esitiGruppoEsaminati(r, altriHelperDisponibili)
+  +helperAccetta(r, helper)
+  +annulla(r)
+  +scadenzaTimeoutComplessivo(r)
+  +scadenzaTimeoutRiconnessione(r)
+  +getNome(): String
+}
+
+class StatoInCorso {
+  +terminaSessione(r)
+  +scadenzaTimeoutRiconnessione(r)
+  +getNome(): String
+}
+
+class StatoInAttesaDiFeedback {
+  +inviaFeedback(r, feedback)
+  +getNome(): String
+}
+
+class StatoNonAssegnata {
+  +getNome(): String
+}
+
+class StatoAnnullata {
+  +getNome(): String
+}
+
+class StatoTerminata {
+  +getNome(): String
+}
+
+GestioneRichiesteControl ..> RichiestaAscolto : <<use>>
+RichiestaAscolto "0..*" --> "1" StatoRichiesta : -stato
+StatoCreata --|> StatoRichiesta
+StatoInAttesa --|> StatoRichiesta
+StatoInCorso --|> StatoRichiesta
+StatoInAttesaDiFeedback --|> StatoRichiesta
+StatoNonAssegnata --|> StatoRichiesta
+StatoAnnullata --|> StatoRichiesta
+StatoTerminata --|> StatoRichiesta
+
+note right of StatoInCorso
+  On session closure or reconnection timeout:
+  - ordinary session → StatoInAttesaDiFeedback (feedback required);
+  - Safe Access Path session → StatoTerminata (no feedback, RF_GC_3).
+  Voluntary session closure is forbidden during an active Safe Escalation (SDD).
+end note
+@enduml

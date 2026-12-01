@@ -19,11 +19,12 @@
 - Use the document register to select the current baseline. `finalized` denotes a closed source document; `complete` denotes completed extraction within scope; `verified` denotes an accepted operational baseline with integrity and traceability checks and documented exceptions. It does not assert exhaustive semantic equivalence, absence of source defects or product compliance.
 - Approved engineering standards are normative. Their `validation_status` tracks technical integration and enforcement, not approval. Pending documents are unavailable as normative specifications.
 - RAD defines requirements, SDD and DPD define design, TP and TCS define verification obligations, and MT indexes declared relationships. Engineering standards govern implementation within these constraints. Do not resolve material conflicts by inventing requirements or silently overriding a source.
+- Apply both DPD patterns in their prescribed scopes: [Abstract Factory](architecture/dpd/abstract-factory.md) for external service families and [State](architecture/dpd/state.md) for the listening request lifecycle. DPD UML examples illustrate the patterns; their literal class and method signatures are not implementation mandates. Additional justified design patterns are permitted within the baseline. Consult [DPD known issues](architecture/dpd/known-issues.md) when applicable.
 
 ## Context retrieval
 
 1. Select the applicable baseline and requirement IDs; use `traceability/mt.json` to locate relevant artifacts.
-2. Load only task-relevant specifications, model dependencies, cross-cutting constraints and known issues. Apply recorded dispositions; do not treat clarified issues as open decisions.
+2. Load only task-relevant specifications, model dependencies, cross-cutting constraints and known issues. Include the applicable DPD pattern when a task affects its prescribed scope, even if the MT has no explicit locator for it. Apply recorded dispositions; do not treat clarified issues as open decisions.
 3. Consult the relevant original source only if a material discrepancy, omission or ambiguity remains unresolved. Retrieve only the necessary sections, pages or cells; never routinely attach or index entire originals. Do not disclose personal data from source front matter.
 4. Escalate only unresolved material uncertainty or changes requiring human authority. Preserve source identifiers and semantics. Report missing or conflicting specifications without guessing.
 

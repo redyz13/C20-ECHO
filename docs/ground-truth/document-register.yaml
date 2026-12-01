@@ -38,8 +38,14 @@ documents:
 
   DPD:
     title: Design Pattern Document
-    document_status: pending
-    extraction_status: pending
+    source: C20_E.C.H.O._DPD.pdf
+    source_path: ../sources/C20_E.C.H.O._DPD.pdf
+    version: "1.0.0"
+    date: "2026-11-28"
+    document_status: finalized
+    extraction_status: complete
+    verification_status: verified
+    known_issues: architecture/dpd/known-issues.md
     path: architecture/dpd/
 
   TP:
