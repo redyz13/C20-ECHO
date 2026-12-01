@@ -19,7 +19,12 @@ Authority: applicable approved project specifications. See [ground truth rules](
 | Application events | Spring WebSocket (application events and WebRTC signaling) |
 | Session transport | WebRTC peer-to-peer: browser WebRTC API, `react-native-webrtc` on Android/iOS; ICE/STUN/TURN |
 | Local infrastructure | Docker, Docker Compose |
-| CI/CD and native builds | GitHub Actions, Expo EAS Build |
+| Backend tests | JUnit 5, Mockito, dedicated PostgreSQL for integration tests |
+| Client tests | Jest, React Native Testing Library |
+| Manual REST verification | Postman |
+| CI/CD | GitHub Actions (Continuous Integration and Continuous Delivery) |
+| Web hosting | GitHub Pages |
+| Native builds | Expo EAS Build |
 
 Use the selected stack. Do not introduce competing frameworks, package managers, ORMs, migration tools or infrastructure without an approved technology decision. Prefer existing dependencies and justify additions. Apply the approved [Design System](design-system.md) to the UI stack; verify SDD alignment and cross-platform compatibility.
 
@@ -70,7 +75,9 @@ Configure the following checks at bootstrap. Keep local and CI entry points iden
 | Infrastructure | `docker compose config --quiet` |
 | Native builds | EAS Android/iOS development or preview build profiles |
 
-Run affected static, build, contract and test checks on PRs; include dependent components when shared contracts change. Revalidate the merge candidate against the current target branch. Native integration, browser E2E and load checks use dedicated jobs as appropriate; do not claim platform or capacity acceptance from unit tests alone.
+On every push and pull request, build the system and run the entire automated test suite (TP §11). Run mandatory quality, contract and infrastructure checks; prevent merge on failure. Revalidate the merge candidate against the current target branch. Native integration, browser E2E and load checks use dedicated jobs as appropriate; do not claim platform or capacity acceptance from unit tests alone. The checks above are a minimum baseline; introduce additional justified controls consistent with the engineering standards and authorized change policy.
+
+Retain verified frontend/backend build artifacts and test reports from successful runs. Keep releases reproducible and ready for delivery. Support full local execution using Docker Compose and environment-specific client endpoints. Backend deployment is explicit, not automatic. Publish web releases to GitHub Pages and use EAS for native builds.
 
 - Run checks non-interactively in isolated environments. Emit actionable diagnostics and machine-readable test reports (e.g. JUnit XML); distinguish formatting, lint/type/compile, test assertion, infrastructure and policy failures. Missing or incomplete evidence is not a passing test.
 - Keep application code, implementation tests, independent tests and protected configuration distinguishable by scope. Preserve the specification revision, approved plan and tested commit in validation evidence. Revalidate affected evidence after changes.
@@ -82,8 +89,8 @@ Run affected static, build, contract and test checks on PRs; include dependent c
 - Follow the SDD topology. Implementation package layout and authentication protocol must follow applicable approved specifications.
 - Pin compatible dependency and runtime versions during bootstrap, including React Native Paper and its icon integration. Verify font and icon loading on all targets.
 - Validate cross-platform WebRTC audio/text, microphone permissions, signaling authorization, ICE/TURN connectivity, network-address privacy, session recovery and escalation continuity on web, Android and iOS. A technology selection does not establish compliance with the 500-session target; measure signaling and TURN capacity under representative relay ratios.
-- Select testing tools in accordance with TP/TCS and validate the required test coverage, including representative WebRTC/STUN/TURN load tests.
-- Establish the deployment environment, signing credentials and release configuration before enabling deployment jobs.
+- Apply [TP](../verification/tp/test-plan.md) and [TCS](../verification/tcs/test-items.md). Validate required coverage, including representative WebRTC/STUN/TURN load tests; additional justified testing tools are permitted.
+- Validate local execution, release configuration and applicable signing credentials before publishing release artifacts.
 
 ## References
 

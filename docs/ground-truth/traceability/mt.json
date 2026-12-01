@@ -1,5 +1,5 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "source": {
     "document": "MT",
     "filename": "C20_E.C.H.O._MT.xlsx",
@@ -49,7 +49,8 @@
         "React Native + TypeScript",
         "Java Spring",
         "API REST (HTTPS)",
-        "PostgreSQL"
+        "PostgreSQL",
+        "Abstract Factory (IAuth)"
       ],
       "rad_notes": "RAD Pag. 14. Accesso ordinario: UC_AO. Accesso del Caller minorenne: UC_ACM.",
       "target_files": [
@@ -60,7 +61,22 @@
         "requirements/rad/use-cases/UC_ACM.md",
         "requirements/rad/object-model.md",
         "architecture/sdd/subsystems/IAccess.md",
-        "requirements/rad/non-functional/requirements.md"
+        "requirements/rad/non-functional/requirements.md",
+        "architecture/dpd/abstract-factory.md",
+        "verification/tcs/test-cases/TC_1.1.md",
+        "verification/tcs/test-cases/TC_1.2.md",
+        "verification/tcs/test-cases/TC_1.3.md",
+        "verification/tcs/test-cases/TC_2.1.md",
+        "verification/tcs/test-cases/TC_2.2.md",
+        "verification/tcs/test-cases/TC_2.4.md"
+      ],
+      "test_cases": [
+        "TC_1.1",
+        "TC_1.2",
+        "TC_1.3",
+        "TC_2.1",
+        "TC_2.2",
+        "TC_2.4"
       ]
     },
     "RF_GA_2": {
@@ -110,7 +126,15 @@
         "requirements/rad/object-model.md",
         "requirements/rad/diagrams/sequence/SD1.puml",
         "architecture/sdd/subsystems/IAccess.md",
-        "architecture/sdd/subsystems/IProfili.md"
+        "architecture/sdd/subsystems/IProfili.md",
+        "verification/tcs/test-cases/TC_2.5.md",
+        "verification/tcs/test-cases/TC_2.6.md",
+        "verification/tcs/test-cases/TC_2.7.md"
+      ],
+      "test_cases": [
+        "TC_2.5",
+        "TC_2.6",
+        "TC_2.7"
       ]
     },
     "RF_GA_3": {
@@ -150,7 +174,8 @@
         "React Native + TypeScript",
         "Java Spring",
         "API REST (HTTPS)",
-        "PostgreSQL"
+        "PostgreSQL",
+        "Abstract Factory (IAuth)"
       ],
       "rad_notes": "RAD Pag. 14",
       "target_files": [
@@ -159,7 +184,16 @@
         "requirements/rad/use-cases/UC_ACM.md",
         "requirements/rad/object-model.md",
         "architecture/sdd/subsystems/IAccess.md",
-        "requirements/rad/non-functional/requirements.md"
+        "requirements/rad/non-functional/requirements.md",
+        "architecture/dpd/abstract-factory.md",
+        "verification/tcs/test-cases/TC_2.1.md",
+        "verification/tcs/test-cases/TC_2.4.md",
+        "verification/tcs/test-cases/TC_2.9.md"
+      ],
+      "test_cases": [
+        "TC_2.1",
+        "TC_2.4",
+        "TC_2.9"
       ]
     },
     "RF_GA_4": {
@@ -201,7 +235,8 @@
         "React Native + TypeScript",
         "Java Spring",
         "API REST (HTTPS)",
-        "PostgreSQL"
+        "PostgreSQL",
+        "Abstract Factory (IAuth)"
       ],
       "rad_notes": "RAD Pag. 14",
       "target_files": [
@@ -212,7 +247,18 @@
         "requirements/rad/use-cases/UC_ACM.md",
         "requirements/rad/object-model.md",
         "architecture/sdd/subsystems/IAccess.md",
-        "requirements/rad/non-functional/requirements.md"
+        "requirements/rad/non-functional/requirements.md",
+        "architecture/dpd/abstract-factory.md",
+        "verification/tcs/test-cases/TC_1.1.md",
+        "verification/tcs/test-cases/TC_1.4.md",
+        "verification/tcs/test-cases/TC_2.8.md",
+        "verification/tcs/test-cases/TC_2.9.md"
+      ],
+      "test_cases": [
+        "TC_1.1",
+        "TC_1.4",
+        "TC_2.8",
+        "TC_2.9"
       ]
     },
     "RF_GA_5": {
@@ -274,6 +320,9 @@
           "reference": "Supervisor – Profilo Supervisor",
           "note": "Mock-up reference; not part of the extracted scope."
         }
+      ],
+      "test_cases": [
+        "Non specificato"
       ]
     },
     "RF_GA_6": {
@@ -312,7 +361,8 @@
         "Presentation/Application Tier",
         "React Native + TypeScript",
         "Java Spring",
-        "API REST (HTTPS)"
+        "API REST (HTTPS)",
+        "Abstract Factory (IAuth)"
       ],
       "rad_notes": "RAD Pag. 15",
       "target_files": [
@@ -322,7 +372,16 @@
         "requirements/rad/use-cases/UC_ACM.md",
         "requirements/rad/object-model.md",
         "architecture/sdd/subsystems/IAccess.md",
-        "requirements/rad/non-functional/requirements.md"
+        "requirements/rad/non-functional/requirements.md",
+        "architecture/dpd/abstract-factory.md",
+        "verification/tcs/test-cases/TC_1.2.md",
+        "verification/tcs/test-cases/TC_2.2.md",
+        "verification/tcs/test-cases/TC_2.4.md"
+      ],
+      "test_cases": [
+        "TC_1.2",
+        "TC_2.2",
+        "TC_2.4"
       ]
     },
     "RF_GA_7": {
@@ -367,6 +426,9 @@
         "requirements/rad/object-model.md",
         "architecture/sdd/subsystems/IProfili.md",
         "requirements/rad/non-functional/requirements.md"
+      ],
+      "test_cases": [
+        "Non specificato"
       ]
     },
     "RF_GA_8": {
@@ -413,7 +475,10 @@
         "requirements/rad/object-model.md",
         "requirements/rad/diagrams/sequence/SD1.puml",
         "architecture/sdd/subsystems/IFeedback.md",
-        "architecture/sdd/subsystems/IProfili.md"
+        "architecture/sdd/subsystems/IProfili.md",
+        "verification/tcs/test-cases/TC_2.5.md",
+        "verification/tcs/test-cases/TC_2.6.md",
+        "verification/tcs/test-cases/TC_2.7.md"
       ],
       "unresolved_references": [
         {
@@ -421,6 +486,11 @@
           "reference": "Mock-up Helper – Reports (Safe Access Path)",
           "note": "Mock-up reference; not part of the extracted scope."
         }
+      ],
+      "test_cases": [
+        "TC_2.5",
+        "TC_2.6",
+        "TC_2.7"
       ]
     },
     "RF_GU_1": {
@@ -450,7 +520,8 @@
         "Helper – Profilo"
       ],
       "sdd_services": [
-        "Helper e Abilitazione – Gestione delle abilitazioni Helper"
+        "Helper e Abilitazione – Gestione delle abilitazioni Helper",
+        "Gestione Notifiche – Invio delle notifiche"
       ],
       "related_rnfs": [
         "RNF_P_1",
@@ -462,7 +533,8 @@
         "React Native + TypeScript",
         "Java Spring",
         "API REST (HTTPS)",
-        "PostgreSQL"
+        "PostgreSQL",
+        "Abstract Factory (IEntiPartner)"
       ],
       "rad_notes": "RAD Pag. 16",
       "target_files": [
@@ -472,7 +544,15 @@
         "requirements/rad/use-cases/UC_GU.md",
         "requirements/rad/object-model.md",
         "architecture/sdd/subsystems/IHelper.md",
-        "requirements/rad/non-functional/requirements.md"
+        "requirements/rad/non-functional/requirements.md",
+        "architecture/sdd/subsystems/INotifiche.md",
+        "architecture/dpd/abstract-factory.md",
+        "verification/tcs/test-cases/TC_3.1.md",
+        "verification/tcs/test-cases/TC_3.2.md",
+        "verification/tcs/test-cases/TC_3.3.md",
+        "verification/tcs/test-cases/TC_3.4.md",
+        "verification/tcs/test-cases/TC_3.5.md",
+        "verification/tcs/test-cases/TC_3.6.md"
       ],
       "unresolved_references": [
         {
@@ -485,6 +565,14 @@
           "reference": "Helper – Profilo",
           "note": "Mock-up reference; not part of the extracted scope."
         }
+      ],
+      "test_cases": [
+        "TC_3.1",
+        "TC_3.2",
+        "TC_3.3",
+        "TC_3.4",
+        "TC_3.5",
+        "TC_3.6"
       ]
     },
     "RF_GU_2": {
@@ -512,18 +600,25 @@
         "Helper e Abilitazione – Verifica dell'abilitazione di Supervisor"
       ],
       "related_rnfs": [
-        "Nessuno"
+        "RNF_P_1",
+        "RNF_I_1"
       ],
       "architecture_technology": [
         "Three-Tier",
         "Java Spring",
-        "PostgreSQL"
+        "PostgreSQL",
+        "Abstract Factory (IEntiPartner)"
       ],
       "rad_notes": "RAD Pag. 16",
       "target_files": [
         "requirements/rad/functional/RF_GU.md",
         "requirements/rad/object-model.md",
-        "architecture/sdd/subsystems/IHelper.md"
+        "architecture/sdd/subsystems/IHelper.md",
+        "architecture/dpd/abstract-factory.md",
+        "verification/tcs/test-cases/TC_3.7.md",
+        "verification/tcs/test-cases/TC_3.8.md",
+        "verification/tcs/test-cases/TC_3.9.md",
+        "verification/tcs/test-cases/TC_3.10.md"
       ],
       "unresolved_references": [
         {
@@ -531,6 +626,12 @@
           "reference": "Mock-up Supervisor – Profilo Supervisor (abilitazione visualizzata)",
           "note": "Mock-up reference; not part of the extracted scope."
         }
+      ],
+      "test_cases": [
+        "TC_3.7",
+        "TC_3.8",
+        "TC_3.9",
+        "TC_3.10"
       ]
     },
     "RF_GU_3": {
@@ -580,6 +681,9 @@
           "reference": "Mock-up Helper – Disponibilità",
           "note": "Mock-up reference; not part of the extracted scope."
         }
+      ],
+      "test_cases": [
+        "Non specificato"
       ]
     },
     "RF_GU_4": {
@@ -641,6 +745,9 @@
           "reference": "Supervisor – Profilo Supervisor",
           "note": "Mock-up reference; not part of the extracted scope."
         }
+      ],
+      "test_cases": [
+        "Non specificato"
       ]
     },
     "RF_GU_5": {
@@ -696,6 +803,9 @@
           "reference": "Helper – Profilo",
           "note": "Mock-up reference; not part of the extracted scope."
         }
+      ],
+      "test_cases": [
+        "Non specificato"
       ]
     },
     "RF_GAI_1": {
@@ -733,7 +843,8 @@
         "React Native + TypeScript",
         "Java Spring",
         "API REST (HTTPS)",
-        "PostgreSQL"
+        "PostgreSQL",
+        "State (RichiestaAscolto)"
       ],
       "rad_notes": "RAD Pag. 17",
       "target_files": [
@@ -744,7 +855,14 @@
         "requirements/rad/diagrams/sequence/SD2.puml",
         "requirements/rad/diagrams/statechart/SCD1.puml",
         "architecture/sdd/subsystems/IRichieste.md",
-        "requirements/rad/non-functional/requirements.md"
+        "requirements/rad/non-functional/requirements.md",
+        "architecture/dpd/state.md",
+        "verification/tcs/test-cases/TC_4.1.md",
+        "verification/tcs/test-cases/TC_4.2.md",
+        "verification/tcs/test-cases/TC_4.3.md",
+        "verification/tcs/test-cases/TC_4.4.md",
+        "verification/tcs/test-cases/TC_4.5.md",
+        "verification/tcs/test-cases/TC_4.6.md"
       ],
       "unresolved_references": [
         {
@@ -757,6 +875,14 @@
           "reference": "Mock-up Caller – Dashboard",
           "note": "Mock-up reference; not part of the extracted scope."
         }
+      ],
+      "test_cases": [
+        "TC_4.1",
+        "TC_4.2",
+        "TC_4.3",
+        "TC_4.4",
+        "TC_4.5",
+        "TC_4.6"
       ]
     },
     "RF_GAI_2": {
@@ -798,7 +924,8 @@
       "architecture_technology": [
         "Application/Data Tier",
         "Java Spring (algoritmo matching deterministico)",
-        "PostgreSQL"
+        "PostgreSQL",
+        "State (RichiestaAscolto)"
       ],
       "rad_notes": "RAD Pag. 17",
       "target_files": [
@@ -812,7 +939,10 @@
         "architecture/sdd/subsystems/IMatching.md",
         "architecture/sdd/subsystems/IFeedback.md",
         "architecture/sdd/subsystems/IHelper.md",
-        "requirements/rad/non-functional/requirements.md"
+        "requirements/rad/non-functional/requirements.md",
+        "architecture/dpd/state.md",
+        "verification/tcs/test-cases/TC_4.5.md",
+        "verification/tcs/test-cases/TC_4.6.md"
       ],
       "unresolved_references": [
         {
@@ -825,6 +955,10 @@
           "reference": "Helper – Dashboard",
           "note": "Mock-up reference; not part of the extracted scope."
         }
+      ],
+      "test_cases": [
+        "TC_4.5",
+        "TC_4.6"
       ]
     },
     "RF_GAI_3": {
@@ -862,7 +996,8 @@
         "React Native + TypeScript",
         "Java Spring",
         "API REST (HTTPS)",
-        "PostgreSQL"
+        "PostgreSQL",
+        "State (RichiestaAscolto)"
       ],
       "rad_notes": "RAD Pag. 17",
       "target_files": [
@@ -874,7 +1009,9 @@
         "requirements/rad/diagrams/statechart/SCD1.puml",
         "architecture/sdd/subsystems/IMatching.md",
         "architecture/sdd/subsystems/INotifiche.md",
-        "requirements/rad/non-functional/requirements.md"
+        "requirements/rad/non-functional/requirements.md",
+        "architecture/dpd/state.md",
+        "verification/tcs/test-cases/TC_4.6.md"
       ],
       "unresolved_references": [
         {
@@ -882,6 +1019,9 @@
           "reference": "Mock-up Helper – Dashboard",
           "note": "Mock-up reference; not part of the extracted scope."
         }
+      ],
+      "test_cases": [
+        "TC_4.6"
       ]
     },
     "RF_GAI_4": {
@@ -919,7 +1059,8 @@
         "React Native + TypeScript",
         "Java Spring",
         "API REST (HTTPS)",
-        "PostgreSQL"
+        "PostgreSQL",
+        "State (RichiestaAscolto)"
       ],
       "rad_notes": "RAD Pag. 17",
       "target_files": [
@@ -931,7 +1072,9 @@
         "requirements/rad/diagrams/statechart/SCD1.puml",
         "architecture/sdd/subsystems/IMatching.md",
         "architecture/sdd/subsystems/INotifiche.md",
-        "requirements/rad/non-functional/requirements.md"
+        "requirements/rad/non-functional/requirements.md",
+        "architecture/dpd/state.md",
+        "verification/tcs/test-cases/TC_4.5.md"
       ],
       "unresolved_references": [
         {
@@ -939,6 +1082,9 @@
           "reference": "Mock-up Helper – Dashboard",
           "note": "Mock-up reference; not part of the extracted scope."
         }
+      ],
+      "test_cases": [
+        "TC_4.5"
       ]
     },
     "RF_GAI_5": {
@@ -975,7 +1121,8 @@
         "Presentation/Application Tier",
         "React Native + TypeScript",
         "Java Spring",
-        "API REST (HTTPS)"
+        "API REST (HTTPS)",
+        "State (RichiestaAscolto)"
       ],
       "rad_notes": "RAD Pag. 17",
       "target_files": [
@@ -986,7 +1133,12 @@
         "requirements/rad/diagrams/sequence/SD2.puml",
         "requirements/rad/diagrams/statechart/SCD1.puml",
         "architecture/sdd/subsystems/IMatching.md",
-        "architecture/sdd/subsystems/INotifiche.md"
+        "architecture/sdd/subsystems/INotifiche.md",
+        "architecture/dpd/state.md",
+        "verification/tcs/test-cases/TC_4.5.md"
+      ],
+      "test_cases": [
+        "TC_4.5"
       ]
     },
     "RF_GAI_6": {
@@ -1026,7 +1178,8 @@
         "React Native + TypeScript",
         "Java Spring",
         "API REST (HTTPS)",
-        "PostgreSQL"
+        "PostgreSQL",
+        "State (RichiestaAscolto)"
       ],
       "rad_notes": "RAD Pag. 17",
       "target_files": [
@@ -1038,7 +1191,11 @@
         "requirements/rad/diagrams/sequence/SD2.puml",
         "requirements/rad/diagrams/statechart/SCD1.puml",
         "architecture/sdd/subsystems/IRichieste.md",
-        "architecture/sdd/subsystems/INotifiche.md"
+        "architecture/sdd/subsystems/INotifiche.md",
+        "architecture/dpd/state.md"
+      ],
+      "test_cases": [
+        "Non specificato"
       ]
     },
     "RF_GC_1": {
@@ -1089,7 +1246,8 @@
         "requirements/rad/object-model.md",
         "requirements/rad/diagrams/sequence/SD2_ref4.puml",
         "architecture/sdd/subsystems/IComunicazione.md",
-        "requirements/rad/non-functional/requirements.md"
+        "requirements/rad/non-functional/requirements.md",
+        "verification/tcs/test-cases/TC_5.2.md"
       ],
       "unresolved_references": [
         {
@@ -1097,6 +1255,9 @@
           "reference": "Mock-up Caller – Chiamata/chat",
           "note": "Mock-up reference; not part of the extracted scope."
         }
+      ],
+      "test_cases": [
+        "TC_5.2"
       ]
     },
     "RF_GC_2": {
@@ -1150,7 +1311,8 @@
         "requirements/rad/object-model.md",
         "requirements/rad/diagrams/sequence/SD2_ref4.puml",
         "architecture/sdd/subsystems/IComunicazione.md",
-        "requirements/rad/non-functional/requirements.md"
+        "requirements/rad/non-functional/requirements.md",
+        "verification/tcs/test-cases/TC_5.5.md"
       ],
       "unresolved_references": [
         {
@@ -1158,6 +1320,9 @@
           "reference": "Mock-up Helper – Sessione attiva",
           "note": "Mock-up reference; not part of the extracted scope."
         }
+      ],
+      "test_cases": [
+        "TC_5.5"
       ]
     },
     "RF_GC_3": {
@@ -1196,7 +1361,8 @@
         "React Native + TypeScript",
         "Java Spring",
         "API REST (HTTPS)",
-        "PostgreSQL"
+        "PostgreSQL",
+        "State (RichiestaAscolto)"
       ],
       "rad_notes": "RAD Pag. 18",
       "target_files": [
@@ -1207,7 +1373,18 @@
         "requirements/rad/object-model.md",
         "requirements/rad/diagrams/statechart/SCD1.puml",
         "architecture/sdd/subsystems/IFeedback.md",
-        "requirements/rad/non-functional/requirements.md"
+        "requirements/rad/non-functional/requirements.md",
+        "architecture/dpd/state.md",
+        "verification/tcs/test-cases/TC_5.2.md",
+        "verification/tcs/test-cases/TC_5.3.md",
+        "verification/tcs/test-cases/TC_5.4.md",
+        "verification/tcs/test-cases/TC_5.5.md"
+      ],
+      "test_cases": [
+        "TC_5.2",
+        "TC_5.3",
+        "TC_5.4",
+        "TC_5.5"
       ]
     },
     "RF_GC_4": {
@@ -1246,7 +1423,8 @@
         "React Native + TypeScript",
         "WebRTC",
         "Java Spring",
-        "PostgreSQL"
+        "PostgreSQL",
+        "State (RichiestaAscolto)"
       ],
       "rad_notes": "RAD Pag. 18",
       "target_files": [
@@ -1257,7 +1435,13 @@
         "requirements/rad/object-model.md",
         "requirements/rad/diagrams/statechart/SCD1.puml",
         "architecture/sdd/subsystems/IComunicazione.md",
-        "requirements/rad/non-functional/requirements.md"
+        "requirements/rad/non-functional/requirements.md",
+        "architecture/dpd/state.md",
+        "verification/tcs/test-cases/TC_5.1.md",
+        "verification/tcs/test-cases/TC_5.2.md",
+        "verification/tcs/test-cases/TC_5.3.md",
+        "verification/tcs/test-cases/TC_5.5.md",
+        "verification/tcs/test-cases/TC_6.2.md"
       ],
       "unresolved_references": [
         {
@@ -1270,6 +1454,13 @@
           "reference": "Helper – Sessione attiva",
           "note": "Mock-up reference; not part of the extracted scope."
         }
+      ],
+      "test_cases": [
+        "TC_5.1",
+        "TC_5.2",
+        "TC_5.3",
+        "TC_5.5",
+        "TC_6.2"
       ]
     },
     "RF_GC_5": {
@@ -1315,7 +1506,11 @@
         "requirements/rad/object-model.md",
         "architecture/sdd/subsystems/IFeedback.md",
         "architecture/sdd/subsystems/INotifiche.md",
-        "requirements/rad/non-functional/requirements.md"
+        "requirements/rad/non-functional/requirements.md",
+        "verification/tcs/test-cases/TC_5.4.md"
+      ],
+      "test_cases": [
+        "TC_5.4"
       ]
     },
     "RF_SE_1": {
@@ -1369,7 +1564,9 @@
         "requirements/rad/diagrams/sequence/SD3.puml",
         "requirements/rad/diagrams/statechart/SCD2.puml",
         "architecture/sdd/subsystems/ISafeEscalation.md",
-        "requirements/rad/non-functional/requirements.md"
+        "requirements/rad/non-functional/requirements.md",
+        "verification/tcs/test-cases/TC_6.1.md",
+        "verification/tcs/test-cases/TC_6.2.md"
       ],
       "unresolved_references": [
         {
@@ -1387,6 +1584,10 @@
           "reference": "Mock-up Helper – Sessione attiva",
           "note": "Mock-up reference; not part of the extracted scope."
         }
+      ],
+      "test_cases": [
+        "TC_6.1",
+        "TC_6.2"
       ]
     },
     "RF_SE_2": {
@@ -1427,7 +1628,7 @@
         "Java Spring",
         "API REST (HTTPS)",
         "PostgreSQL",
-        "servizi di emergenza simulati (IServiziEsterni)"
+        "servizi di emergenza simulati via Abstract Factory (IServiziEsterni)"
       ],
       "rad_notes": "RAD Pag. 21",
       "target_files": [
@@ -1438,7 +1639,11 @@
         "requirements/rad/diagrams/sequence/SD3.puml",
         "requirements/rad/diagrams/statechart/SCD2.puml",
         "architecture/sdd/subsystems/ISafeEscalation.md",
-        "requirements/rad/non-functional/requirements.md"
+        "requirements/rad/non-functional/requirements.md",
+        "architecture/dpd/abstract-factory.md",
+        "verification/tcs/test-cases/TC_6.3.md",
+        "verification/tcs/test-cases/TC_6.4.md",
+        "verification/tcs/test-cases/TC_6.5.md"
       ],
       "unresolved_references": [
         {
@@ -1451,6 +1656,11 @@
           "reference": "Mock-up Supervisor – Procedura Safe Escalation",
           "note": "Mock-up reference; not part of the extracted scope."
         }
+      ],
+      "test_cases": [
+        "TC_6.3",
+        "TC_6.4",
+        "TC_6.5"
       ]
     },
     "RF_SE_3": {
@@ -1491,7 +1701,7 @@
         "Application/Data Tier",
         "Java Spring",
         "PostgreSQL",
-        "servizi di emergenza simulati (IServiziEsterni)"
+        "Abstract Factory (IServiziEsterni simulata, IGeolocalizzazione per la posizione se necessaria)"
       ],
       "rad_notes": "RAD Pag. 21",
       "target_files": [
@@ -1502,7 +1712,10 @@
         "requirements/rad/diagrams/sequence/SD3.puml",
         "architecture/sdd/subsystems/ISafeEscalation.md",
         "architecture/sdd/subsystems/IProfili.md",
-        "requirements/rad/non-functional/requirements.md"
+        "requirements/rad/non-functional/requirements.md",
+        "architecture/dpd/abstract-factory.md",
+        "verification/tcs/test-cases/TC_6.5.md",
+        "verification/tcs/test-cases/TC_6.10.md"
       ],
       "unresolved_references": [
         {
@@ -1515,6 +1728,10 @@
           "reference": "Mock-up Supervisor – Procedura Safe Escalation",
           "note": "Mock-up reference; not part of the extracted scope."
         }
+      ],
+      "test_cases": [
+        "TC_6.5",
+        "TC_6.10"
       ]
     },
     "RF_SE_4": {
@@ -1565,7 +1782,8 @@
         "requirements/rad/diagrams/statechart/SCD2.puml",
         "architecture/sdd/subsystems/ISafeEscalation.md",
         "architecture/sdd/subsystems/INotifiche.md",
-        "requirements/rad/non-functional/requirements.md"
+        "requirements/rad/non-functional/requirements.md",
+        "verification/tcs/test-cases/TC_6.2.md"
       ],
       "unresolved_references": [
         {
@@ -1583,6 +1801,9 @@
           "reference": "Mock-up Supervisor – Dashboard Supervisor",
           "note": "Mock-up reference; not part of the extracted scope."
         }
+      ],
+      "test_cases": [
+        "TC_6.2"
       ]
     },
     "RF_SE_5": {
@@ -1624,7 +1845,7 @@
         "Java Spring",
         "PostgreSQL",
         "WebRTC",
-        "servizi di emergenza simulati"
+        "servizi di emergenza simulati via Abstract Factory (IServiziEsterni)"
       ],
       "rad_notes": "RAD Pag. 22",
       "target_files": [
@@ -1635,7 +1856,11 @@
         "requirements/rad/diagrams/statechart/SCD2.puml",
         "architecture/sdd/subsystems/IFallBack.md",
         "architecture/sdd/subsystems/INotifiche.md",
-        "requirements/rad/non-functional/requirements.md"
+        "requirements/rad/non-functional/requirements.md",
+        "architecture/dpd/abstract-factory.md",
+        "verification/tcs/test-cases/TC_6.8.md",
+        "verification/tcs/test-cases/TC_6.9.md",
+        "verification/tcs/test-cases/TC_6.10.md"
       ],
       "unresolved_references": [
         {
@@ -1643,6 +1868,11 @@
           "reference": "GestioneEscalationControl",
           "note": "Name not present verbatim in the extracted RAD Object Model; do not silently alias."
         }
+      ],
+      "test_cases": [
+        "TC_6.8",
+        "TC_6.9",
+        "TC_6.10"
       ]
     },
     "RF_SE_6": {
@@ -1691,7 +1921,11 @@
         "requirements/rad/diagrams/sequence/SD3.puml",
         "requirements/rad/diagrams/statechart/SCD2.puml",
         "architecture/sdd/subsystems/IFallBack.md",
-        "requirements/rad/non-functional/requirements.md"
+        "requirements/rad/non-functional/requirements.md",
+        "verification/tcs/test-cases/TC_6.6.md",
+        "verification/tcs/test-cases/TC_6.7.md",
+        "verification/tcs/test-cases/TC_6.8.md",
+        "verification/tcs/test-cases/TC_6.10.md"
       ],
       "unresolved_references": [
         {
@@ -1714,6 +1948,12 @@
           "reference": "Revisione modulo di rendicontazione",
           "note": "Mock-up reference; not part of the extracted scope."
         }
+      ],
+      "test_cases": [
+        "TC_6.6",
+        "TC_6.7",
+        "TC_6.8",
+        "TC_6.10"
       ]
     }
   },
@@ -2086,6 +2326,7 @@
         "RF_GA_4",
         "RF_GA_6",
         "RF_GU_1",
+        "RF_GU_2",
         "RF_SE_2",
         "RF_SE_5",
         "UC_AO",
@@ -2186,6 +2427,7 @@
         "RF_GA_4",
         "RF_GA_6",
         "RF_GU_1",
+        "RF_GU_2",
         "RF_SE_2",
         "RF_SE_5",
         "UC_AO",
@@ -2204,7 +2446,8 @@
       "architecture_technology": [
         "Application Tier",
         "Java Spring",
-        "mock sostituibili (IAuth, IEntiPartner, IServiziEsterni, IGeolocalizzazione)"
+        "Abstract Factory (MockServiziEsterniFactory)",
+        "IAuth, IEntiPartner, IServiziEsterni, IGeolocalizzazione"
       ],
       "design_goals": [
         "DG_5"
@@ -2224,7 +2467,8 @@
         "architecture/sdd/subsystems/IHelper.md",
         "architecture/sdd/subsystems/ISafeEscalation.md",
         "architecture/sdd/subsystems/IFallBack.md",
-        "architecture/sdd/design-goals.md"
+        "architecture/sdd/design-goals.md",
+        "architecture/dpd/abstract-factory.md"
       ]
     },
     "RNF_I_2": {
@@ -2302,7 +2546,7 @@
       "architecture_technology": [
         "Application Tier",
         "Java Spring",
-        "IAuth"
+        "Abstract Factory (IAuth)"
       ],
       "design_goals": [
         "DG_5"
@@ -2316,7 +2560,8 @@
         "requirements/rad/object-model.md",
         "architecture/sdd/subsystems/IAccess.md",
         "architecture/sdd/diagrams/architecture.puml",
-        "architecture/sdd/design-goals.md"
+        "architecture/sdd/design-goals.md",
+        "architecture/dpd/abstract-factory.md"
       ]
     },
     "RNF_IN_2": {
@@ -2338,7 +2583,7 @@
       "architecture_technology": [
         "Application Tier",
         "Java Spring",
-        "IEntiPartner"
+        "Abstract Factory (IEntiPartner)"
       ],
       "design_goals": [
         "DG_5"
@@ -2352,7 +2597,8 @@
         "requirements/rad/object-model.md",
         "architecture/sdd/subsystems/IHelper.md",
         "architecture/sdd/diagrams/architecture.puml",
-        "architecture/sdd/design-goals.md"
+        "architecture/sdd/design-goals.md",
+        "architecture/dpd/abstract-factory.md"
       ],
       "unresolved_references": [
         {
@@ -2382,7 +2628,7 @@
       "architecture_technology": [
         "Application Tier",
         "Java Spring",
-        "IServiziEsterni"
+        "Abstract Factory (IServiziEsterni)"
       ],
       "design_goals": [
         "DG_5"
@@ -2399,7 +2645,8 @@
         "architecture/sdd/subsystems/ISafeEscalation.md",
         "architecture/sdd/diagrams/architecture.puml",
         "architecture/sdd/subsystems/IFallBack.md",
-        "architecture/sdd/design-goals.md"
+        "architecture/sdd/design-goals.md",
+        "architecture/dpd/abstract-factory.md"
       ],
       "unresolved_references": [
         {

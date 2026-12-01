@@ -50,29 +50,41 @@ documents:
 
   TP:
     title: Test Plan
-    document_status: pending
-    extraction_status: pending
+    source: C20_E.C.H.O._TP.pdf
+    source_path: ../sources/C20_E.C.H.O._TP.pdf
+    version: "1.0.0"
+    date: "2026-11-28"
+    document_status: finalized
+    extraction_status: complete
+    verification_status: verified
+    known_issues: verification/tp/known-issues.md
     path: verification/tp/
 
   TCS:
     title: Test Case Specification
-    document_status: pending
-    extraction_status: pending
+    source: C20_E.C.H.O._TCS.pdf
+    source_path: ../sources/C20_E.C.H.O._TCS.pdf
+    version: "1.0.0"
+    date: "2026-11-30"
+    document_status: finalized
+    extraction_status: complete
+    verification_status: verified
+    known_issues: verification/tcs/known-issues.md
     path: verification/tcs/
 
 engineering_standards:
   TECH_STACK:
     title: Technology Stack
-    version: "1.1.0"
-    date: "2026-11-26"
+    version: "1.2.0"
+    date: "2026-12-01"
     document_status: approved
     validation_status: pending
     path: engineering/tech-stack.md
 
   CODING_CONVENTIONS:
     title: Coding Conventions
-    version: "1.0.0"
-    date: "2026-11-26"
+    version: "1.1.0"
+    date: "2026-12-01"
     document_status: approved
     validation_status: pending
     path: engineering/coding-conventions.md
