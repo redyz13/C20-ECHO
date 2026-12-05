@@ -1,0 +1,29 @@
+name: Development task
+description: Propose a change with requirements and acceptance criteria.
+body:
+  - type: textarea
+    id: objective
+    attributes:
+      label: Objective and scope
+      description: Describe the observable change, boundaries and exclusions.
+    validations:
+      required: true
+  - type: input
+    id: references
+    attributes:
+      label: Baseline references
+      description: "Space-separated RF, RNF or prescribed TCS identifiers. Explicit RF references select all directly linked prescribed cases; for a partial use-case increment list the applicable TCS IDs here and describe supporting RF and deferred obligations under Objective and scope. Do not omit applicable tests."
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance
+      description: Specify the behavior to observe in this increment, how to verify it and what remains for product acceptance.
+    validations:
+      required: true
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Dependencies
+      description: "Use one explicit dependency per line, for example integration #12. Kinds: functional, implementation, contract, integration, scope."
