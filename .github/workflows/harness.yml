@@ -1,0 +1,290 @@
+name: Issue and pull request checks
+on:
+  issues:
+    types: [labeled, edited, closed, reopened]
+  issue_comment:
+    types: [created, edited, deleted]
+  push:
+    branches: [main]
+  workflow_run:
+    workflows: [CI]
+    types: [in_progress, completed]
+  pull_request_target:
+    branches: [main]
+    types: [closed]
+  schedule:
+    - cron: '17,47 * * * *'
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: Issue number to reconcile
+        required: true
+        type: string
+permissions: {}
+jobs:
+  discover:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+      actions: read
+    outputs:
+      issues: ${{ steps.resolve.outputs.issues }}
+      ready: ${{ steps.resolve.outputs.ready }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Resolve trusted triggers to Issue or governance targets
+        id: resolve
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ECHO_PM_USERS: ${{ vars.ECHO_PM_USERS }}
+        run: python3 tools/harness/control.py discover
+  control:
+    needs: discover
+    if: needs.discover.outputs.ready == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.discover.outputs.issues) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    concurrency:
+      group: echo-issue-${{ matrix.target }}
+      cancel-in-progress: false
+      queue: max
+    environment: echo-control
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+      actions: read
+      statuses: read
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/create-github-app-token@29824e69f54612133e76f7eaac726eef6c875baf # v2.2.1
+        id: status-token
+        with:
+          app-id: ${{ vars.ECHO_STATUS_APP_ID }}
+          private-key: ${{ secrets.ECHO_STATUS_APP_KEY }}
+          permission-statuses: write
+      - name: Reconcile Issue, approval, PR and CI
+        id: reconcile
+        env:
+          TARGET: ${{ matrix.target }}
+          GH_TOKEN: ${{ github.token }}
+          ECHO_PM_USERS: ${{ vars.ECHO_PM_USERS }}
+          ECHO_LEDGER_KEY: ${{ secrets.ECHO_LEDGER_KEY }}
+          ECHO_COPILOT_REQUEST_TOKEN: ${{ secrets.ECHO_COPILOT_REQUEST_TOKEN }}
+          ECHO_BUILD_COPILOT_IMAGE: 'true'
+          COPILOT_ASSIGN_TOKEN: ${{ secrets.COPILOT_ASSIGN_TOKEN }}
+          ECHO_MANIFESTS: ${{ runner.temp }}/manifests
+          ECHO_STATUS_TOKEN: ${{ steps.status-token.outputs.token }}
+          ECHO_STATUS_ISSUER: ${{ steps.status-token.outputs.app-slug }}[bot]
+          ECHO_STATUS_APP_ID: ${{ vars.ECHO_STATUS_APP_ID }}
+        run: python3 tools/harness/control.py reconcile --defer-assignment --issue "$TARGET" --preview "$RUNNER_TEMP/preview/proposal.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: steps.reconcile.outputs.preview == 'true'
+        with:
+          name: echo-proposal-${{ matrix.target }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/preview/proposal.json
+          if-no-files-found: error
+          retention-days: 3
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: echo-context-${{ matrix.target }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/manifests/
+          if-no-files-found: ignore
+          retention-days: 30
+  dispatch:
+    needs: [discover, control]
+    if: always() && !cancelled() && needs.discover.outputs.ready == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # Serialize only admission to rule out overlapping active scopes.
+    concurrency:
+      group: echo-admission
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: read
+      actions: read
+    environment: echo-control
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Admit an approved, nonconflicting Issue
+        env:
+          TARGETS: ${{ needs.discover.outputs.issues }}
+          GH_TOKEN: ${{ github.token }}
+          ECHO_PM_USERS: ${{ vars.ECHO_PM_USERS }}
+          ECHO_LEDGER_KEY: ${{ secrets.ECHO_LEDGER_KEY }}
+          COPILOT_ASSIGN_TOKEN: ${{ secrets.COPILOT_ASSIGN_TOKEN }}
+        run: python3 tools/harness/control.py dispatch --issues-json "$TARGETS"
+  select-repairs:
+    needs: [discover, control]
+    if: always() && !cancelled() && needs.discover.outputs.ready == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      targets: ${{ steps.select.outputs.targets }}
+      ready: ${{ steps.select.outputs.ready }}
+    steps:
+      - name: Select proposals uploaded by the current run attempt
+        id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          names="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" --paginate --jq '.artifacts[].name')"
+          targets="$(printf '%s\n' "$names" | jq -Rsc --arg attempt "$GITHUB_RUN_ATTEMPT" \
+            '[split("\n")[] | select(test("^echo-proposal-[1-9][0-9]*-" + $attempt + "$")) | split("-")[2] | tonumber] | unique')"
+          echo "targets=$targets" >> "$GITHUB_OUTPUT"
+          if [[ "$targets" != '[]' ]]; then echo "ready=true" >> "$GITHUB_OUTPUT"; fi
+  preview:
+    needs: select-repairs
+    if: needs.select-repairs.outputs.ready == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.select-repairs.outputs.targets) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: echo-proposal-${{ matrix.target }}-${{ github.run_attempt }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/preview
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: main
+          path: trusted
+          persist-credentials: false
+      - name: Verify proposal metadata
+        id: proposal
+        run: python3 trusted/tools/harness/preview.py inspect "$RUNNER_TEMP/preview/proposal.json"
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        if: steps.proposal.outputs.ready == 'true'
+        with:
+          ref: ${{ steps.proposal.outputs.sha }}
+          path: candidate
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up the candidate toolchain
+        if: steps.proposal.outputs.ready == 'true'
+        uses: ./trusted/.github/actions/toolchain
+        with:
+          node-version-file: trusted/frontend/.nvmrc
+      - name: Rerun candidate with test-only patch and no publisher credentials
+        id: replay
+        if: steps.proposal.outputs.ready == 'true'
+        working-directory: candidate
+        env:
+          ECHO_EVIDENCE: ${{ runner.temp }}/preview
+          ECHO_MERGE_BASE: ${{ steps.proposal.outputs.base }}
+          ECHO_PREVIEW_HEAD: ${{ steps.proposal.outputs.head }}
+          EXPO_PUBLIC_BASE_PATH: /${{ github.event.repository.name }}
+          EXPO_PUBLIC_API_URL: ${{ vars.ECHO_PUBLIC_API_URL || (vars.ECHO_PAGES_LOCAL_BACKEND == '1' && 'http://localhost:8080') || '' }}
+          EXPO_PUBLIC_WS_URL: ${{ vars.ECHO_PUBLIC_WS_URL || (vars.ECHO_PAGES_LOCAL_BACKEND == '1' && 'ws://localhost:8080/ws/signaling') || '' }}
+          EXPO_PUBLIC_PAGES_LOOPBACK: ${{ vars.ECHO_PAGES_LOCAL_BACKEND }}
+        run: |
+          python ../trusted/tools/harness/preview.py apply "$RUNNER_TEMP/preview/proposal.json"
+          status=0
+          bash tools/ci/check.sh --preview || status=$?
+          python ../trusted/tools/harness/preview.py check "$RUNNER_TEMP/preview/proposal.json"
+          test -s "$RUNNER_TEMP/preview/evidence.json"
+          echo 'verified=true' >> "$GITHUB_OUTPUT"
+          exit "$status"
+      - name: Upload verified replay evidence
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always() && !cancelled() && steps.replay.outputs.verified == 'true'
+        with:
+          name: echo-result-${{ matrix.target }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/preview/proposal.json
+            ${{ runner.temp }}/preview/evidence.json
+          if-no-files-found: error
+          retention-days: 3
+  publish:
+    needs: [select-repairs, preview]
+    if: always() && !cancelled() && needs.select-repairs.outputs.ready == 'true' && needs.preview.result != 'skipped'
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.select-repairs.outputs.targets) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    concurrency:
+      group: echo-issue-${{ matrix.target }}
+      cancel-in-progress: false
+      queue: max
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+      actions: read
+      statuses: read
+    environment: echo-control
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: echo-result-${{ matrix.target }}-${{ github.run_attempt }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/result
+      - name: Look for isolated retest evidence
+        id: result
+        run: |
+          if [[ -f "$RUNNER_TEMP/result/evidence.json" ]]; then
+            echo 'ready=true' >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        if: steps.result.outputs.ready == 'true'
+        with:
+          ref: main
+          persist-credentials: false
+      - uses: actions/create-github-app-token@29824e69f54612133e76f7eaac726eef6c875baf # v2.2.1
+        if: steps.result.outputs.ready == 'true'
+        id: status-token
+        with:
+          app-id: ${{ vars.ECHO_STATUS_APP_ID }}
+          private-key: ${{ secrets.ECHO_STATUS_APP_KEY }}
+          permission-statuses: write
+      - name: Independently audit and publish verified test repairs
+        if: steps.result.outputs.ready == 'true'
+        env:
+          TARGET: ${{ matrix.target }}
+          GH_TOKEN: ${{ github.token }}
+          ECHO_PM_USERS: ${{ vars.ECHO_PM_USERS }}
+          ECHO_LEDGER_KEY: ${{ secrets.ECHO_LEDGER_KEY }}
+          ECHO_COPILOT_REQUEST_TOKEN: ${{ secrets.ECHO_COPILOT_REQUEST_TOKEN }}
+          ECHO_BUILD_COPILOT_IMAGE: 'true'
+          COPILOT_ASSIGN_TOKEN: ${{ secrets.COPILOT_ASSIGN_TOKEN }}
+          ECHO_MANIFESTS: ${{ runner.temp }}/manifests
+          ECHO_STATUS_TOKEN: ${{ steps.status-token.outputs.token }}
+          ECHO_STATUS_ISSUER: ${{ steps.status-token.outputs.app-slug }}[bot]
+          ECHO_STATUS_APP_ID: ${{ vars.ECHO_STATUS_APP_ID }}
+        run: python3 tools/harness/control.py reconcile --defer-assignment --issue "$TARGET" --result "$RUNNER_TEMP/result"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always() && steps.result.outputs.ready == 'true'
+        with:
+          name: echo-audit-context-${{ matrix.target }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/manifests/
+          if-no-files-found: ignore
+          retention-days: 30

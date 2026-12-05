@@ -1,0 +1,96 @@
+name: CI
+on:
+  push:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review, converted_to_draft, edited]
+  merge_group:
+    types: [checks_requested]
+permissions:
+  contents: read
+jobs:
+  candidate:
+    name: ${{ github.event_name == 'push' && github.ref != 'refs/heads/main' && 'echo-branch-ci' || 'echo-ci' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      ECHO_MERGE_BASE: ${{ github.event.merge_group.base_sha || (github.ref == 'refs/heads/main' && github.event.before) || '' }}
+      EXPO_PUBLIC_BASE_PATH: /${{ github.event.repository.name }}
+      EXPO_PUBLIC_API_URL: ${{ vars.ECHO_PUBLIC_API_URL || (vars.ECHO_PAGES_LOCAL_BACKEND == '1' && 'http://localhost:8080') || '' }}
+      EXPO_PUBLIC_WS_URL: ${{ vars.ECHO_PUBLIC_WS_URL || (vars.ECHO_PAGES_LOCAL_BACKEND == '1' && 'ws://localhost:8080/ws/signaling') || '' }}
+      EXPO_PUBLIC_PAGES_LOOPBACK: ${{ vars.ECHO_PAGES_LOCAL_BACKEND }}
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./.github/actions/toolchain
+      - name: Select a fresh evidence directory
+        shell: bash
+        run: printf 'ECHO_EVIDENCE=%s/echo-evidence\n' "$RUNNER_TEMP" >> "$GITHUB_ENV"
+      - name: Build and verify the whole candidate
+        shell: bash
+        run: bash tools/ci/check.sh
+      - name: Verify that CI did not rewrite tracked files
+        if: always()
+        run: git diff --exit-code HEAD
+      - name: Publish structured candidate evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: echo-ci-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ env.ECHO_EVIDENCE }}/evidence.json
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Publish JUnit results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: echo-junit-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ env.ECHO_EVIDENCE }}/junit/
+            ${{ env.ECHO_EVIDENCE }}/checks.tsv
+            ${{ env.ECHO_EVIDENCE }}/tcs-inventory.json
+          if-no-files-found: warn
+          retention-days: 30
+      - name: Retain verified web build
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: echo-web-${{ github.run_id }}-${{ github.run_attempt }}
+          path: frontend/dist/
+          if-no-files-found: error
+      - name: Retain verified backend
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: echo-backend-${{ github.run_id }}-${{ github.run_attempt }}
+          path: backend/target/echo-backend.jar
+          if-no-files-found: error
+  package-pages:
+    needs: candidate
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.ECHO_PAGES_ENABLED == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: echo-web-${{ github.run_id }}-${{ github.run_attempt }}
+          path: web
+      - uses: actions/upload-pages-artifact@56afc609e74202658d3ffba0e8f6dda462b719fa # v3.0.1
+        with:
+          path: web
+  publish-pages:
+    needs: package-pages
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: echo-pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4.0.5
+        id: deployment

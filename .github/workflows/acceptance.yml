@@ -1,0 +1,58 @@
+name: Product acceptance
+on:
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Record supplemental observations or verify product acceptance
+        required: true
+        type: choice
+        default: accept
+        options: [accept, record-observations]
+      evidence:
+        description: Approved JSON for the exact main revision. Use results for observations and ci_run, coverage and reports for acceptance.
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+jobs:
+  acceptance:
+    name: echo-acceptance
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Require main
+        run: test "$GITHUB_REF" = refs/heads/main
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.12.12'
+      - name: Verify the approved evidence
+        env:
+          ECHO_PM_USERS: ${{ vars.ECHO_PM_USERS }}
+          GH_TOKEN: ${{ github.token }}
+          OPERATION: ${{ inputs.operation }}
+        run: |
+          case "$OPERATION" in
+            accept) result=acceptance ;;
+            record-observations) result=observations ;;
+            *) exit 2 ;;
+          esac
+          python tools/harness/acceptance.py --output "$RUNNER_TEMP/$result.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: inputs.operation == 'record-observations'
+        with:
+          name: echo-observations-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/observations.json
+          if-no-files-found: error
+          retention-days: 90
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: inputs.operation == 'accept'
+        with:
+          name: echo-acceptance-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/acceptance.json
+          if-no-files-found: error
+          retention-days: 90

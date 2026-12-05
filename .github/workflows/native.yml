@@ -1,0 +1,52 @@
+name: Native builds
+on:
+  workflow_dispatch:
+    inputs:
+      platform:
+        type: choice
+        description: Native target
+        options: [android, ios]
+        required: true
+      profile:
+        type: choice
+        description: EAS build profile
+        options: [development, preview]
+        required: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    environment: echo-native
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: frontend/.nvmrc
+      - name: Require CI on the exact native revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          conclusion="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?event=push&head_sha=$GITHUB_SHA&per_page=1" --jq '.workflow_runs[0].conclusion')"
+          test "$conclusion" = success
+      - name: Install locked client and generate its contract
+        working-directory: frontend
+        run: |
+          npm install --global npm@10.9.9
+          npm ci
+          npm run generate:api
+          npm install --global eas-cli@27.11.0
+      - name: Request native EAS build
+        working-directory: frontend
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          EAS_PLATFORM: ${{ inputs.platform }}
+          EAS_PROFILE: ${{ inputs.profile }}
+        run: |
+          test -n "$EXPO_TOKEN"
+          eas build --platform "$EAS_PLATFORM" --profile "$EAS_PROFILE" --non-interactive --no-wait
