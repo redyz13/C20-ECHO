@@ -1,0 +1,14 @@
+package-lock.json
+src/generated/
+assets/
+public/
+.local/
+.expo/
+dist/
+reports/
+coverage/
+android/
+ios/
+
+# Canonical layout fixtures are generated from the approved plan.
+tests/independent/fixtures/*.browser.json

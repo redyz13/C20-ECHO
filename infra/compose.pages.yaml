@@ -1,0 +1,10 @@
+# Only used with the explicit local Pages demo mode. No new published ports.
+services:
+  backend:
+    environment:
+      SERVER_SERVLET_SESSION_COOKIE_NAME: ${ECHO_PAGES_SESSION_COOKIE:?Run infra/local.py with --pages-origin}
+      SERVER_SERVLET_SESSION_COOKIE_SAMESITE: none
+      SERVER_SERVLET_SESSION_COOKIE_SECURE: "true"
+      SERVER_SERVLET_SESSION_COOKIE_HTTPONLY: "true"
+      SERVER_SERVLET_SESSION_COOKIE_PARTITIONED: "true"
+      SERVER_SERVLET_SESSION_COOKIE_PATH: /

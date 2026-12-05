@@ -1,0 +1,43 @@
+spring:
+  application:
+    name: echo-backend
+  datasource:
+    url: ${ECHO_DB_URL:jdbc:postgresql://localhost:5432/echo}
+    username: ${ECHO_DB_USER:echo}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate.default_schema: echo
+  flyway:
+    schemas: echo
+    default-schema: echo
+    validate-on-migrate: true
+    clean-disabled: true
+    out-of-order: false
+    validate-migration-naming: true
+
+server:
+  error:
+    include-message: never
+    include-stacktrace: never
+    include-binding-errors: never
+
+management:
+  endpoints:
+    access:
+      default: none
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      access: read-only
+      show-details: never
+      show-components: never
+
+echo:
+  client:
+    allowed-origins: ${ECHO_CLIENT_ORIGINS:}
+    allow-loopback-http: ${ECHO_ALLOW_LOOPBACK_HTTP:false}

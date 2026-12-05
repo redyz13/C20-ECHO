@@ -1,0 +1,105 @@
+name: echo-local
+
+services:
+  postgres:
+    image: postgres:17.12-alpine3.23@sha256:57a828ad76b719bbed499fc30f71754bbe37d78c8c4c990a1a2096380b8d7ca5
+    environment:
+      POSTGRES_DB: echo
+      POSTGRES_USER: echo
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets:
+      - db_password
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: [CMD, pg_isready, -d, echo, -U, echo]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [persistence]
+
+  backend:
+    build:
+      context: ./backend
+    environment:
+      SPRING_CONFIG_IMPORT: configtree:/run/secrets/
+      ECHO_DB_URL: jdbc:postgresql://postgres:5432/echo
+      ECHO_DB_USER: echo
+      ECHO_CLIENT_ORIGINS: ${ECHO_CLIENT_ORIGINS:-http://localhost:${ECHO_FRONTEND_PORT:-3000},http://127.0.0.1:${ECHO_FRONTEND_PORT:-3000}}
+      ECHO_ALLOW_LOOPBACK_HTTP: ${ECHO_ALLOW_LOOPBACK_HTTP:-true}
+    secrets:
+      - source: db_password
+        target: spring.datasource.password
+    ports:
+      - 127.0.0.1:${ECHO_BACKEND_PORT:-8080}:8080
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:8080/actuator/health]
+      interval: 5s
+      timeout: 4s
+      retries: 25
+      start_period: 15s
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    tmpfs: [/tmp]
+    networks: [persistence, presentation]
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        EXPO_PUBLIC_API_URL: ${ECHO_PUBLIC_API_URL:-http://localhost:${ECHO_BACKEND_PORT:-8080}}
+        EXPO_PUBLIC_WS_URL: ${ECHO_PUBLIC_WS_URL:-ws://localhost:${ECHO_BACKEND_PORT:-8080}/ws/signaling}
+        EXPO_PUBLIC_BASE_PATH: ${ECHO_PUBLIC_BASE_PATH:-}
+        EXPO_PUBLIC_LOCAL_HTTP: ${ECHO_PUBLIC_LOCAL_HTTP:-1}
+    ports:
+      - 127.0.0.1:${ECHO_FRONTEND_PORT:-3000}:8080
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:8080/healthz]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+    networks: [presentation]
+
+  turn:
+    image: coturn/coturn:4.19.2-r0@sha256:ccdbc51e6f072130b0fc9eebda21f8d026d0a25581746c52557e887818011a3f
+    entrypoint: [sh, /etc/echo/turn-start.sh]
+    environment:
+      ECHO_TURN_EXTERNAL_IP: ${ECHO_TURN_EXTERNAL_IP:-127.0.0.1}
+    secrets:
+      - turn_secret
+    volumes:
+      - ./infra/turn/start.sh:/etc/echo/turn-start.sh:ro
+    ports:
+      - 127.0.0.1:3478:3478/tcp
+      - 127.0.0.1:3478:3478/udp
+      - 127.0.0.1:49160-49179:49160-49179/udp
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    tmpfs: [/tmp, /var/lib/coturn:mode=1777]
+    healthcheck:
+      test: [CMD, turnutils_stunclient, -p, '3478', '127.0.0.1']
+      interval: 5s
+      timeout: 4s
+      retries: 12
+    networks: [presentation]
+
+volumes:
+  pgdata:
+
+networks:
+  persistence:
+    internal: true
+  presentation:
+
+secrets:
+  db_password:
+    file: ${ECHO_DB_SECRET_FILE:?Run python infra/local.py or provide a local secret file}
+  turn_secret:
+    file: ${ECHO_TURN_SECRET_FILE:?Run python infra/local.py or provide a local secret file}

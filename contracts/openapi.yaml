@@ -1,0 +1,31 @@
+openapi: 3.0.3
+info:
+  title: echo API
+  version: 0.1.0
+paths:
+  /actuator/health:
+    get:
+      operationId: getHealth
+      summary: Get service health
+      responses:
+        '200':
+          description: Service is up.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        '503':
+          description: Service is down or out of service.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+components:
+  schemas:
+    Health:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [UP, DOWN, OUT_OF_SERVICE, UNKNOWN]

@@ -1,0 +1,10 @@
+node_modules/
+.expo/
+.local/
+dist/
+reports/
+coverage/
+android/
+ios/
+.env*
+!.env.example

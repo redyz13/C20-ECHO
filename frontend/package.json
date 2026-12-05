@@ -1,0 +1,94 @@
+{
+  "name": "echo-frontend",
+  "version": "0.1.0",
+  "private": true,
+  "main": "expo-router/entry",
+  "packageManager": "npm@10.9.9",
+  "engines": {
+    "node": "22.23.5",
+    "npm": "10.9.9"
+  },
+  "overrides": {
+    "hermes-compiler": "0.15.0",
+    "ws@^8": "8.23.1",
+    "node-forge": "1.4.4",
+    "@hey-api/shared": {
+      "cross-spawn": "7.1.2"
+    },
+    "@hey-api/json-schema-ref-parser": {
+      "js-yaml": "4.3.2"
+    }
+  },
+  "scripts": {
+    "start": "expo start --dev-client",
+    "start:web": "expo start --web",
+    "lint": "eslint . --max-warnings=0",
+    "typecheck": "tsc --noEmit",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "jest --runInBand",
+    "test:ci": "jest --ci --runInBand --reporters=default --reporters=jest-junit",
+    "build:web": "expo export --platform web --output-dir dist && node scripts/check-web.mjs",
+    "check:expo": "expo install --check && expo-doctor",
+    "generate:api": "node scripts/api.mjs",
+    "check:api": "node scripts/api.mjs --check",
+    "generate:branding": "node scripts/branding.mjs",
+    "check:branding": "node scripts/branding.mjs --check",
+    "build:android:dev": "npm exec --yes --package=eas-cli@27.11.0 -- eas build --platform android --profile development --non-interactive",
+    "build:ios:dev": "npm exec --yes --package=eas-cli@27.11.0 -- eas build --platform ios --profile development --non-interactive"
+  },
+  "dependencies": {
+    "@config-plugins/react-native-webrtc": "15.0.2",
+    "@expo-google-fonts/roboto": "0.4.3",
+    "@expo/metro-runtime": "56.0.21",
+    "@expo/ui": "56.0.26",
+    "@react-native-vector-icons/material-design-icons": "14.0.0",
+    "@tanstack/react-query": "5.108.4",
+    "expo": "56.0.24",
+    "expo-build-properties": "56.0.27",
+    "expo-constants": "56.0.27",
+    "expo-dev-client": "56.0.28",
+    "expo-font": "56.0.7",
+    "expo-linking": "56.0.19",
+    "expo-router": "56.2.22",
+    "expo-status-bar": "56.0.4",
+    "expo-symbols": "56.0.7",
+    "react": "19.2.3",
+    "react-dom": "19.2.3",
+    "react-native": "0.85.3",
+    "react-native-paper": "5.15.5",
+    "react-native-reanimated": "4.3.1",
+    "react-native-safe-area-context": "5.7.0",
+    "react-native-screens": "4.26.0",
+    "react-native-web": "0.21.4",
+    "react-native-webrtc": "124.0.7",
+    "react-native-worklets": "0.8.3"
+  },
+  "devDependencies": {
+    "@apidevtools/swagger-parser": "13.1.0",
+    "@hey-api/openapi-ts": "0.99.0",
+    "@testing-library/react-native": "14.1.1",
+    "@types/jest": "29.5.14",
+    "@types/react": "19.2.18",
+    "eslint": "9.39.5",
+    "eslint-config-expo": "56.0.4",
+    "eslint-config-prettier": "10.1.9",
+    "expo-doctor": "1.21.9",
+    "jest": "29.7.0",
+    "jest-expo": "56.0.6",
+    "jest-junit": "17.0.0",
+    "prettier": "3.10.1",
+    "sharp": "0.35.6",
+    "test-renderer": "1.2.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.74.0"
+  },
+  "jest-junit": {
+    "outputDirectory": "reports",
+    "outputName": "jest.xml",
+    "suiteNameTemplate": "{filepath}",
+    "classNameTemplate": "{filepath}",
+    "titleTemplate": "{title}",
+    "addFileAttribute": "true"
+  }
+}
