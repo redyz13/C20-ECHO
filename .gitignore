@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.echo-local/
+.echo-evidence/
+*.env.local
+node_modules/
+target/
+dist/
+coverage/
+reports/
+.expo/
