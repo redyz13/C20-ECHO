@@ -59,8 +59,8 @@ await materialize(
 const manifest = JSON.parse(
   await readFile(path.join(canonical, 'site.webmanifest'), 'utf8'),
 );
-manifest.name = 'echo';
-manifest.short_name = 'echo';
+manifest.name = 'E.C.H.O.';
+manifest.short_name = 'E.C.H.O.';
 manifest.start_url = './';
 manifest.scope = './';
 await materialize(

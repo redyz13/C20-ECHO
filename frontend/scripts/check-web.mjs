@@ -10,7 +10,7 @@ const assets = ['favicon.ico', 'apple-touch-icon.png', manifestName];
 
 if (
   !/<html\b[^>]*\blang="it"/i.test(home) ||
-  !/<title\b[^>]*>echo<\/title>/.test(home)
+  !/<title\b[^>]*>E\.C\.H\.O\.<\/title>/.test(home)
 ) {
   throw new Error(
     'The static home page is missing its document title or language.',
@@ -40,8 +40,8 @@ assets.push(...scripts.map((source) => source.slice(basePath.length + 1)));
 const manifest = JSON.parse(
   await readFile(path.join(output, manifestName), 'utf8'),
 );
-if (manifest.name !== 'echo' || manifest.short_name !== 'echo') {
-  throw new Error('The web manifest must display the name echo.');
+if (manifest.name !== 'E.C.H.O.' || manifest.short_name !== 'E.C.H.O.') {
+  throw new Error('The web manifest must display the name E.C.H.O.');
 }
 if (
   manifest.scope !== './' ||

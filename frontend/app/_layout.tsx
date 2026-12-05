@@ -8,7 +8,7 @@ export default function RootLayout() {
   return (
     <EchoProviders>
       <Head>
-        <title>echo</title>
+        <title>E.C.H.O.</title>
       </Head>
       <StatusBar style="dark" />
       <Stack

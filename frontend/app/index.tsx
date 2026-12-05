@@ -29,7 +29,7 @@ export default function Home() {
           variant="headlineSmall"
           style={styles.title}
         >
-          echo
+          E.C.H.O.
         </Text>
       </ScrollView>
     </SafeAreaView>

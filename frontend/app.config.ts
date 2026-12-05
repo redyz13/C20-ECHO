@@ -92,7 +92,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
   const environment = readPublicEnvironment(process.env);
   return {
     ...config,
-    name: 'echo',
+    name: 'E.C.H.O.',
     slug: 'c20-echo',
     version: '0.1.0',
     scheme: 'c20echo',
@@ -134,7 +134,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         '@config-plugins/react-native-webrtc',
         {
           microphonePermission:
-            'Consenti a echo di usare il microfono per le chiamate audio.',
+            'Consenti a E.C.H.O. di usare il microfono per le chiamate audio.',
         },
       ],
     ],

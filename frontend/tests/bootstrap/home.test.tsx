@@ -4,7 +4,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import Home from '../../app/index';
 import { theme } from '../../src/design/theme';
 
-test('displays echo as an accessible heading', async () => {
+test('displays E.C.H.O. as an accessible heading', async () => {
   await render(
     <SafeAreaProvider
       initialMetrics={{
@@ -17,5 +17,5 @@ test('displays echo as an accessible heading', async () => {
       </PaperProvider>
     </SafeAreaProvider>,
   );
-  expect(screen.getByRole('header', { name: 'echo' })).toBeVisible();
+  expect(screen.getByRole('header', { name: 'E.C.H.O.' })).toBeVisible();
 });
