@@ -412,11 +412,11 @@ public class AccessService {
     private static AccessResult cancelled() {
       return new AccessResult(new AccessOutcome("CANCELLED", null, null), null, null, null);
     }
+  }
 
-    public static final class EncryptionUnavailableException extends RuntimeException {
-      public EncryptionUnavailableException() {
-        super("Access data protection is unavailable");
-      }
+  public static final class EncryptionUnavailableException extends RuntimeException {
+    public EncryptionUnavailableException() {
+      super("Access data protection is unavailable");
     }
   }
 }

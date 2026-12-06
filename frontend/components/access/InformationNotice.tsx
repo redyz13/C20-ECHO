@@ -22,8 +22,11 @@ export function InformationNotice() {
       </Text>
       <Text variant="bodyMedium" style={styles.copy}>
         Le informazioni sono usate solo per le funzioni previste. L’identità e
-        l’età sono verificate dal servizio di accesso; i contenuti delle
-        conversazioni non vengono conservati in modo permanente.
+        l’età sono verificate dal servizio di accesso.
+      </Text>
+      <Text variant="bodyMedium" style={styles.copy}>
+        I contenuti delle conversazioni non vengono conservati in modo
+        permanente.
       </Text>
       <Text
         accessibilityRole="header"
