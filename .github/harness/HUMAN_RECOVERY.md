@@ -63,6 +63,16 @@ For semantic failures the diagnosis must authorize test repair. The existing
 payload under the existing evidence and attribution rules when the agent has not
 produced a conclusive diagnosis.
 
+If independent Java test compilation prevented both Maven test reports from
+being produced, a fresh `current` recovery may explicitly include other already
+published Java independent tests added by this PR and listed in its approved
+scope. This is a human diagnosis, not automatic CI attribution. Both reports
+must be `NOT_EXECUTED`, with no recorded Java executions and no other unresolved
+quality attribution. The replay must preserve all prior executions, run every
+changed test file and both unavailable Java suites, and pass complete CI and
+independent audit. Previously observed or inherited tests cannot be included
+under this exception. No additional application paths are authorized.
+
 A signed human replay is separate from the two automatic slots. Each request
 can be consumed only once; if the replay fails, correct the source and post a
 fresh comment. A new request does not reset automatic attempts. The preview runs

@@ -197,6 +197,43 @@ class RepairEvidenceTests(unittest.TestCase):
             ("TEST_DEFECT", category, (suite,)) for category in ("LINT", "TYPE_CHECK", "SUITE_LOAD")})
         self.assertEqual({item["kind"] for item in quality_failures(ci, set())}, {"INCONCLUSIVE"})
 
+    def direct_import_failure(self, *, importer=None, ts_spec=None, source=None):
+        suite = "frontend/tests/independent/ordinaryAccess.test.tsx"
+        path = self.root / suite
+        path.parent.mkdir(parents=True, exist_ok=True)
+        spec = "../../../src/auth/session"
+        path.write_text(source if source is not None else f"import {{read}} from '{spec}';\n", encoding="utf-8")
+        message = f"  ● Test suite failed to run\n\n    Cannot find module '{spec}' from '{importer or suite.removeprefix('frontend/')}'\n"
+        self.failure("jest", message)
+        self.failure("types", f"{suite.removeprefix('frontend/')}(1,8): error TS2307: Cannot find module '{ts_spec or spec}' or its corresponding type declarations.")
+        (self.root / "checks/jest.json").write_text(json.dumps({
+            "numRuntimeErrorTestSuites": 1, "numTotalTests": 1,
+            "testResults": [{"name": str(path), "status": "failed", "assertionResults": [], "message": message}],
+        }), encoding="utf-8")
+        return suite
+
+    def test_direct_relative_import_requires_matching_jest_typescript_and_source(self):
+        suite = self.direct_import_failure()
+        ci = self.collect()
+        self.assertEqual(ci["technical"]["jest"], {"files": [suite], "cause": "DIRECT_RELATIVE_IMPORT", "executions": 1})
+        self.assertEqual(ci["report_errors"], {})
+        self.assertEqual({(item["kind"], item["category"]) for item in quality_failures(ci, {suite})},
+                         {("TEST_DEFECT", "SUITE_LOAD"), ("TEST_DEFECT", "TYPE_CHECK")})
+        self.assertEqual({item["kind"] for item in quality_failures(ci, set())}, {"INCONCLUSIVE"})
+        for options in ({"importer": "src/auth/session.ts"}, {"ts_spec": "./other"}, {"source": "export {};\n"}):
+            with self.subTest(options=options):
+                self.direct_import_failure(**options)
+                ci = self.collect()
+                self.assertNotIn("jest", ci["technical"])
+                self.assertEqual(next(item for item in quality_failures(ci, {suite}) if item["id"] == "check:jest")["kind"], "INCONCLUSIVE")
+
+    def test_direct_import_failure_preserves_partial_junit_accounting(self):
+        suite = self.direct_import_failure()
+        (self.root / "junit/frontend/report.xml").unlink()
+        ci = self.collect()
+        self.assertEqual(ci["report_errors"], {"frontend": "MISSING"})
+        self.assertIn("POLICY", {claim["kind"] for claim in quality_failures(ci, {suite})})
+
     def test_typecheck_preserves_only_bounded_canonical_locations(self):
         path = "tests/independent/adult-access.test.tsx"
         owned_path = f"frontend/{path}"
