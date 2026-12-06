@@ -1429,43 +1429,6 @@ export type AcceptMatchingProposalResponses = {
 
 export type AcceptMatchingProposalResponse = AcceptMatchingProposalResponses[keyof AcceptMatchingProposalResponses];
 
-export type WithdrawMatchingProposalData = {
-    body?: never;
-    path: {
-        /**
-         * Opaque proposal identifier.
-         */
-        proposalId: string;
-    };
-    query?: never;
-    url: '/api/v1/matching/proposals/{proposalId}';
-};
-
-export type WithdrawMatchingProposalErrors = {
-    /**
-     * Authentication is required or has expired.
-     */
-    401: ErrorResponse;
-    /**
-     * The authenticated actor is not authorized for this resource or operation.
-     */
-    403: ErrorResponse;
-    /**
-     * Resource is absent or not visible to this actor.
-     */
-    404: ErrorResponse;
-    /**
-     * Operation conflicts with the current resource state.
-     */
-    409: ErrorResponse;
-    /**
-     * Unexpected failure. Response contains no stack trace or sensitive data.
-     */
-    500: ErrorResponse;
-};
-
-export type WithdrawMatchingProposalError = WithdrawMatchingProposalErrors[keyof WithdrawMatchingProposalErrors];
-
 export type RejectMatchingProposalData = {
     body?: never;
     path: {

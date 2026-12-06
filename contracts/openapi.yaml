@@ -51,7 +51,7 @@ x-echo-contract-review:
     - DELETE /api/v1/listening/requests/{requestId} (cancelListeningRequest): — -> 204 —; owning Caller. UC_GAI alt I; DPD State. Caller may cancel only while waiting; cancellation wins simultaneous acceptance; system withdraws pending proposals.
     - GET /api/v1/matching/proposals (listMyProposals): — -> 200 MatchingProposal[]; addressed Helper. UC_GAI 7–9. Only addressed Helper receives categories, description, channel and deadline; no Caller browsing.
     - POST /api/v1/matching/proposals/{proposalId}/acceptance (acceptMatchingProposal): — -> 200 ProposalDecision; proposed Helper. UC_GAI 9–10. Addressed Helper only; first valid acceptance and cancellation precedence; return assigned session link.
-    - DELETE /api/v1/matching/proposals/{proposalId} (withdrawMatchingProposal): — -> no success response; no client actor. UC_GAI alternatives; PM decision. Reserved deprecated inventory entry, not a callable client route; no successful client response or client privilege.
+    - Proposal withdrawal: internal server transition; no REST endpoint or client permission. UC_GAI alternatives.
     - POST /api/v1/matching/proposals/{proposalId}/rejection (rejectMatchingProposal): — -> 204 —; proposed Helper. UC_GAI alt III. Addressed Helper only before deadline; no availability penalty; system resumes matching.
     - GET /api/v1/sessions/{sessionId} (getSession): — -> 200 SessionView; current session participant. UC_GAI 10; UC_CS; Caller/Helper graphs. Participant only; session-specific peer nickname; minor flag Helper-only and feedback flag ordinary Caller-only.
     - DELETE /api/v1/sessions/{sessionId} (terminateSession): — -> 204 —; current session participant. UC_CS 1–4, alt I–III; UC_GSE. Participant termination; reject active escalation or new terminal-state command; SAP bypasses feedback.
@@ -753,29 +753,6 @@ paths:
           $ref: '#/components/responses/Conflict'
         '500':
           $ref: '#/components/responses/InternalError'
-  /api/v1/matching/proposals/{proposalId}:
-    parameters:
-      - $ref: '#/components/parameters/ProposalId'
-    delete:
-      operationId: withdrawMatchingProposal
-      summary: Reserved proposal withdrawal operation
-      description: Proposal withdrawal is an internal server action triggered by request cancellation, assignment, rejection or expiry.
-        This deprecated entry is reserved for inventory compatibility only. Do not expose a callable REST route or
-        grant any client role permission to withdraw individual proposals.
-      x-echo-actor: no client actor
-      x-echo-resource-scope: server-owned transition
-      responses:
-        '401':
-          $ref: '#/components/responses/Unauthorized'
-        '403':
-          $ref: '#/components/responses/Forbidden'
-        '404':
-          $ref: '#/components/responses/NotFound'
-        '409':
-          $ref: '#/components/responses/Conflict'
-        '500':
-          $ref: '#/components/responses/InternalError'
-      deprecated: true
   /api/v1/matching/proposals/{proposalId}/rejection:
     parameters:
       - $ref: '#/components/parameters/ProposalId'
