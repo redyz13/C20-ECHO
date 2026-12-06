@@ -3,7 +3,7 @@ info:
   title: E.C.H.O. API
   version: 0.1.0
   description: |-
-    Shared REST contract reviewed by the PMs against RAD v1.0.0 (UC_AO, UC_ACM, UC_GU, UC_GAI, UC_CS, UC_GSE and all four navigation graphs, pp. 84–86), SDD interfaces and DPD State. Approved for implementation of the owning increments; this approval does not certify their runtime behavior. Actors and roles are resolved from the authenticated server security context. Resource IDs are opaque and access is checked against the actor’s relationship with each resource. Error codes are stable; Italian messages are supplied by the client. A 202 acknowledges receipt only, not completion. Future operations describe contracts, not implemented services.
+    Shared REST contract reviewed against RAD v1.0.0 (UC_AO, UC_ACM, UC_GU, UC_GAI, UC_CS, UC_GSE and all four navigation graphs, pp. 84–86), SDD interfaces and DPD State. Approved for implementation of the owning increments; this approval does not certify their runtime behavior. Actors and roles are resolved from the authenticated server security context. Resource IDs are opaque and access is checked against the actor’s relationship with each resource. Error codes are stable; Italian messages are supplied by the client. A 202 acknowledges receipt only, not completion. Future operations describe contracts, not implemented services.
 x-echo-contract-review:
   date: '2026-12-06'
   useCases: [UC_AO, UC_ACM, UC_GU, UC_GAI, UC_CS, UC_GSE]
@@ -13,6 +13,70 @@ x-echo-contract-review:
     - Marking a fallback report reviewed does not change its contents.
     - Access outcomes are returned through REST without holding a transaction during provider waits.
     - Proposal withdrawal is an internal server action, not a Caller permission.
+  evidence: |-
+    PM review of the shared REST contract — 6 December 2026.
+    Reviewed revision: ca98ed4d93ca017b0248ab2961697111da56bebc (PR #3).
+    Reviewed OpenAPI SHA-256: c6b8f14c1b415c16e2cad69710846f3bddfa2af707304292b420fec6b29dce62.
+    Sources: RAD v1.0.0 pp. 40–59 and pp. 84–86; SDD interfaces; DPD State; approved I01 inventory and TCS. PM approval applies to the API contract only.
+
+    Navigation cross-check:
+    - Ordinary Caller (p. 84): dashboard/session, own profile and edit, logout, request/cancellation, listening session and anonymous feedback. AccessSession, Profile, ProfileUpdate, ListeningRequestCreate/Status, SessionView and FeedbackSubmission/Outcome cover the data for these transitions.
+    - SAP Caller (p. 85): guest admission, request/cancellation, listening session and logout. GuestAdmissionRequest/Acknowledgement and the shared request/session DTOs apply; registered profile and feedback are excluded.
+    - Helper (p. 85): own profile and availability, addressed proposals, active session, SAP report and fallback report. HelperAvailabilityUpdate cannot set verified eligibility; SessionView exposes the minor flag to the assigned Helper; SapAbuseReportRequest and FallbackReportRequest are constrained to the relevant intervention.
+    - Supervisor (p. 86): own profile, registered Helper list/details and audited phone, qualifications, escalation assignments, report list/read/reviewed. HelperProfile/Contact, QualificationList/Update/VerificationOutcome, EscalationSummary/HandoverStatus and FallbackReport/ListItem support these screens; no unrelated Caller data or rejection privilege.
+
+    Operation and DTO authorization review (request -> successful response; — = no body):
+    - GET /actuator/health (getHealth): — -> 200 Health; public. I01; RNF_I_3. Public status only; existing health boundary retained.
+    - GET /api/v1/access/information (getAccessInformation): — -> 200 AccessInformation; public. UC_AO 1–2; UC_ACM 1–2. Notice and age/consent metadata only; no identity data.
+    - POST /api/v1/access/ordinary (startOrdinaryAccess): OrdinaryAccessRequest -> 200 AccessOutcome; public. UC_AO 3–6, alternatives/errors; UC_ACM 3–6. SPID/CIE choice and age declaration are inputs, not verified claims; provider decides role and admission; no session on refusal/cancel/error.
+    - POST /api/v1/access/parental-authorization (requestParentalAuthorization): ParentalAuthorizationRequest -> 200 AccessOutcome; public. UC_ACM 4–6, error II. Bound, expiring, single-use challenge; no parent access to profile or listening history.
+    - GET /api/v1/access/session (getAccessSession): — -> 200 AccessSession; authenticated actor. UC_AO 6; UC_ACM 6, alt I; Caller graphs. Current actor only; verified role, age and registered/SAP mode.
+    - DELETE /api/v1/access/session (logout): — -> 204 —; authenticated actor. Caller graphs; RF_GA_5. Own session only, including SAP.
+    - POST /api/v1/sap/admissions (admitGuest): GuestAdmissionRequest -> 201 GuestAdmissionAcknowledgement; public applicant. UC_ACM alt I, error I; SAP graph. 14–17, problematic parental involvement and consent; server checks installation limits and restrictions; no registered account.
+    - POST /api/v1/sap/abuse-reports (reportSapAbuse): SapAbuseReportRequest -> 202 AsyncAcknowledgement; assigned Helper. RF_GA_8; Helper graph. Assigned Helper reports an eligible SAP session; device resolved by server.
+    - GET /api/v1/profiles/me (getMyProfile): — -> 200 Profile; registered authenticated actor. RF_GU_4; registered role graphs. Own registered profile; no SAP profile or access to other identities.
+    - PATCH /api/v1/profiles/me (updateMyProfile): ProfileUpdate -> 200 Profile; registered authenticated actor. RF_GU_5; ordinary Caller graph. Only nickname and locale editable; verified identity fields excluded.
+    - DELETE /api/v1/profiles/me (deleteMyProfile): — -> 202 AsyncAcknowledgement; registered authenticated actor. RF_GA_7; RNF_S_1. Own registered account; receipt is not completed deletion; retention rules remain open.
+    - GET /api/v1/helpers/me/availability (getMyAvailability): — -> 200 HelperAvailability; Helper. RF_GU_3; Helper graph. Own slots and server-derived eligibility.
+    - PUT /api/v1/helpers/me/availability (updateMyAvailability): HelperAvailabilityUpdate -> 200 HelperAvailability; Helper. RF_GU_1, RF_GU_3; Helper graph. Slots writable; thematic and minor eligibility not self-assigned.
+    - GET /api/v1/helpers (listEligibleHelpers): — -> 200 HelperPage; authorized Supervisor. UC_GU 1–2; Supervisor graph. Supervisor management list of registered Helpers, not Caller browsing.
+    - GET /api/v1/helpers/{helperId} (getHelper): — -> 200 HelperProfile; authorized Supervisor. UC_GU 3–4; Supervisor graph. Selected Helper details and qualifications restricted to authorized management.
+    - GET /api/v1/helpers/{helperId}/contact (getHelperContact): — -> 200 HelperContact; authorized Supervisor. Supervisor graph: Mostra telefono; RNF_L_2. PM decision: selected Helper synthetic phone only, restricted to authorized Supervisor and audited.
+    - GET /api/v1/helpers/{helperId}/qualifications (getHelperQualifications): — -> 200 QualificationList; Supervisor. UC_GU 4; Supervisor graph. Authorized review of qualifications, not general access to personal data.
+    - PUT /api/v1/helpers/{helperId}/qualifications (updateHelperQualifications): QualificationUpdate -> 200 QualificationList; Supervisor. UC_GU alt 4.1–4.4. Supervisor update according to training; provider verification not caller-controlled; notify Helper.
+    - POST /api/v1/helpers/{helperId}/qualifications/verification (verifyHelperQualification): QualificationVerificationRequest -> 200 QualificationVerificationOutcome; Supervisor. UC_GU 5–7, errors. Server resolves partner code; terminal verification outcome; negative/error/timeout cannot grant qualification.
+    - GET /api/v1/listening/categories (listListeningCategories): — -> 200 ListeningCategory[]; authenticated Caller. UC_GAI 1–3; Caller graphs. Authenticated Caller, including admitted SAP; active-request guard remains server-side.
+    - POST /api/v1/listening/requests (createListeningRequest): ListeningRequestCreate -> 201 ListeningRequestStatus; authenticated Caller. UC_GAI 3–5, errors I–II. Nonempty categoryIds, optional description up to 500 characters, CHAT/AUDIO; age and eligibility derived by server.
+    - GET /api/v1/listening/requests/{requestId} (getListeningRequest): — -> 200 ListeningRequestStatus; owning Caller or assigned Helper. UC_GAI 7–10, error III; DPD State. Owning Caller/assigned Helper only; status and optional session link, no unrelated identities.
+    - DELETE /api/v1/listening/requests/{requestId} (cancelListeningRequest): — -> 204 —; owning Caller. UC_GAI alt I; DPD State. Caller may cancel only while waiting; cancellation wins simultaneous acceptance; system withdraws pending proposals.
+    - GET /api/v1/matching/proposals (listMyProposals): — -> 200 MatchingProposal[]; addressed Helper. UC_GAI 7–9. Only addressed Helper receives categories, description, channel and deadline; no Caller browsing.
+    - POST /api/v1/matching/proposals/{proposalId}/acceptance (acceptMatchingProposal): — -> 200 ProposalDecision; proposed Helper. UC_GAI 9–10. Addressed Helper only; first valid acceptance and cancellation precedence; return assigned session link.
+    - DELETE /api/v1/matching/proposals/{proposalId} (withdrawMatchingProposal): — -> no success response; no client actor. UC_GAI alternatives; PM decision. Reserved deprecated inventory entry, not a callable client route; no successful client response or client privilege.
+    - POST /api/v1/matching/proposals/{proposalId}/rejection (rejectMatchingProposal): — -> 204 —; proposed Helper. UC_GAI alt III. Addressed Helper only before deadline; no availability penalty; system resumes matching.
+    - GET /api/v1/sessions/{sessionId} (getSession): — -> 200 SessionView; current session participant. UC_GAI 10; UC_CS; Caller/Helper graphs. Participant only; session-specific peer nickname; minor flag Helper-only and feedback flag ordinary Caller-only.
+    - DELETE /api/v1/sessions/{sessionId} (terminateSession): — -> 204 —; current session participant. UC_CS 1–4, alt I–III; UC_GSE. Participant termination; reject active escalation or new terminal-state command; SAP bypasses feedback.
+    - POST /api/v1/sessions/{sessionId}/turn-credentials (issueTurnCredentials): — -> 201 TurnCredentials; current session participant. RNF_I_2; Technology Stack. Active participant only; temporary credentials excluded from storage and diagnostics.
+    - POST /api/v1/sessions/{sessionId}/feedback (submitSessionFeedback): FeedbackSubmission -> 200 FeedbackOutcome; Caller participant. UC_CS 5–8, failure; ordinary Caller graph. Mandatory anonymous rating; ordinary Caller awaiting feedback only; retry on persistence failure; no Helper visibility.
+    - POST /api/v1/sessions/{sessionId}/interruption-reports (reportSessionInterruption): InterruptionReport -> 200 FeedbackOutcome; ordinary Caller participant. UC_CS alt IV; RF_GC_3. Ordinary Caller, same atomic feedback boundary; count intentional non-agreed interruption only once, not technical issues.
+    - GET /api/v1/supervisor/alerts (listSupervisorAlerts): — -> 200 SupervisorAlert[]; Supervisor. UC_CS alt IV; RF_GC_5. Own Supervisor alerts with minimum Helper identifier/report summary; no Caller identity.
+    - POST /api/v1/supervisor/alerts/{alertId}/acknowledgement (acknowledgeSupervisorAlert): — -> 204 —; assigned Supervisor. RF_GC_5; I01 inventory. Assigned Supervisor acknowledges own alert; no escalation rejection or closure privilege.
+    - POST /api/v1/sessions/{sessionId}/escalations (activateEscalation): — -> 202 EscalationAcknowledgement; Helper participant. UC_GSE 1–4, alt I–II; Helper graph. Assigned Helper active session; automatic assignment/reassignment or fallback; channel stays active; receipt not completed assignment.
+    - GET /api/v1/escalations/assignments/me (listMyEscalationAssignments): — -> 200 EscalationSummary[]; Supervisor. UC_GSE 2–4, 9; Supervisor graph. Own assigned and archived escalations; no rejection action.
+    - POST /api/v1/escalations/{escalationId}/confirmation (confirmEscalationAssignment): — -> 200 EscalationSummary; assigned Supervisor. UC_GSE 3–4, alt II. Currently assigned Supervisor before deadline; reject stale/reassigned commands.
+    - POST /api/v1/escalations/{escalationId}/resolution (resolveEscalationInternally): EscalationResolution -> 200 EscalationSummary; assigned Supervisor. UC_GSE alt III. Assigned Supervisor only when threat resolved; restore normal session and archive outcome.
+    - GET /api/v1/escalations/{escalationId}/handover (getHandoverStatus): — -> 200 HandoverStatus; assigned Supervisor or authorized fallback Helper. UC_GSE 7–8, error I. Assigned Supervisor or fallback Helper for current escalation; pending distinct from confirmed/error.
+    - POST /api/v1/escalations/{escalationId}/handover (requestEmergencyHandover): HandoverRequest -> 202 HandoverStatus; assigned Supervisor or authorized fallback Helper. UC_GSE 6–7, alt I, error I. Authorized actor requests subset; server decides necessary available data and decrypts only at provider boundary; no raw identity in REST response.
+    - POST /api/v1/fallback-reports (submitFallbackReport): FallbackReportRequest -> 201 FallbackReportReceipt; authorized fallback Helper. UC_GSE alt I 2.4–2.5; Helper graph. Fallback Helper after intervention; required actions and reasons; exclude transcripts and unnecessary identity.
+    - GET /api/v1/fallback-reports (listFallbackReports): — -> 200 FallbackReportListItem[]; authorized Supervisor. UC_GSE alt I 2.5; Supervisor graph. Authorized Supervisor discovery of reports, minimal list metadata.
+    - GET /api/v1/fallback-reports/{reportId} (reviewFallbackReport): — -> 200 FallbackReport; authorized Supervisor. UC_GSE alt I 2.5; Supervisor graph. Authorized review only; minimum report content, no conversation transcript.
+    - POST /api/v1/fallback-reports/{reportId} (markFallbackReportReviewed): — -> 200 FallbackReport; authorized Supervisor. Supervisor graph: Revisionato; PM decision. Authorized Supervisor sets reviewed status without changing report content.
+    - GET /api/v1/notifications (listMyNotifications): — -> 200 Notification[]; authenticated recipient. I01; SDD INotifiche. Authenticated recipient only; existing shared metadata boundary retained.
+    - DELETE /api/v1/notifications/{notificationId} (withdrawNotification): — -> 204 —; authenticated recipient. I01; SDD INotifiche. Current recipient only; idempotent withdrawal without unrelated existence disclosure.
+    - GET /api/v1/listening/requests/current (getCurrentListeningRequest): — -> 200 ListeningRequestStatus; registered or admitted SAP Caller. UC_GAI error I; Caller graphs. Own active request discovery for registered/admitted SAP Caller; no other actor data.
+    - POST /api/v1/escalations/{escalationId}/closure (closeConfirmedHandover): — -> 200 EscalationSummary; assigned Supervisor. UC_GSE 8–9, error I. Assigned Supervisor only after confirmed external responsibility; reject pending/error; archive and audit; preserve channel.
+
+    Common DTO checks: server-derived roles and actor/resource relationships; opaque identifiers; stable error codes; UTC timestamps; no REST audio/chat payload or caller-selected provider results. Only the authorized emergency provider may receive selectively decrypted information. WebSocket signaling is separate. Health and notification implementations remain the I01 runtime boundaries. All 44 prescribed TCS cases and product-level acceptance remain with the owning increments.
+    Validation of the corrected contract: SDK generation and check:api passed, TypeScript checking passed, 33/33 Jest tests passed, and 19/19 existing test blobs were preserved. Both branch and merge-candidate CI passed for ca98ed4.
 security:
   - bearerAuth: []
 x-echo-realtime-transport:
