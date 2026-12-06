@@ -10,6 +10,10 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.PatternLayout;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -23,6 +27,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.slf4j.LoggerFactory;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -97,5 +102,54 @@ class AuditAuthorizationTest {
         actor,
         "synthetic-credential",
         java.util.Arrays.stream(authorities).map(SimpleGrantedAuthority::new).toList());
+  }
+
+  @Test
+  @DisplayName("IV_1_91a6bdd8f77bdd5e RNF_L_2 - sensitive data excluded from diagnostics")
+  void sensitiveContextNeverEntersAuditRecordsOrDiagnostics() {
+    Logger root = (Logger) LoggerFactory.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
+    var sink = new ListAppender<ILoggingEvent>();
+    sink.setContext(root.getLoggerContext());
+    sink.start();
+    var layout = new PatternLayout();
+    layout.setContext(root.getLoggerContext());
+    layout.setPattern("%level %logger %msg %mdc %ex%n");
+    layout.start();
+    root.addAppender(sink);
+    try {
+      var sensitive =
+          List.of(
+              "synthetic-private-identity",
+              "synthetic-credential",
+              "synthetic-token",
+              "synthetic-message",
+              "synthetic-audio");
+      var auth = authentication(sensitive.getFirst(), "ROLE_HELPER", "ROLE_AUDITOR");
+      auth.setDetails(sensitive.subList(2, sensitive.size()));
+      SecurityContextHolder.getContext().setAuthentication(auth);
+      UUID resource = UUID.randomUUID();
+      service.record(
+          AuditService.Operation.HANDOVER, AuditService.ResourceType.ESCALATION, resource);
+      AuditEntity saved = captureSavedEntity();
+      when(repository.findAllByOrderByRecordedAtDesc(any())).thenReturn(List.of(saved));
+      var record = service.reviewLatest().getFirst();
+      assertEquals(resource, record.resourceId());
+      var unrelated = authentication(sensitive.getFirst(), "ROLE_CALLER");
+      unrelated.setDetails(auth.getDetails());
+      SecurityContextHolder.getContext().setAuthentication(unrelated);
+      var denied = assertThrows(AccessDeniedException.class, service::reviewLatest);
+      root.warn("synthetic audit diagnostic capture control");
+      String diagnostics =
+          sink.list.stream().map(layout::doLayout).collect(java.util.stream.Collectors.joining());
+      assertTrue(diagnostics.contains("synthetic audit diagnostic capture control"));
+      String observed = diagnostics + record + saved.getActorReference() + denied;
+      for (String value : sensitive) {
+        assertFalse(observed.contains(value));
+      }
+    } finally {
+      root.detachAppender(sink);
+      sink.stop();
+      layout.stop();
+    }
   }
 }

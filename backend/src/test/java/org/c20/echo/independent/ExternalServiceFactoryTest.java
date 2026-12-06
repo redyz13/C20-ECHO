@@ -12,6 +12,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.time.Duration;
+import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -30,6 +31,8 @@ import org.c20.echo.integrations.PartnerQualificationProvider;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.context.annotation.AnnotationConfigApplicationContext;
+import org.springframework.core.env.MapPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionStatus;
@@ -257,4 +260,37 @@ class ExternalServiceFactoryTest {
         delay,
         timeout);
   }
+
+  @Test
+  @DisplayName("IV_1_8530d1b8518a7317 RNF_I_1 - configured factory injection")
+  void configuredContextInjectsFactoryIntoConsumer() throws Exception {
+    try (var context = new AnnotationConfigApplicationContext()) {
+      var sources = context.getEnvironment().getPropertySources();
+      sources.remove("systemProperties");
+      sources.remove("systemEnvironment");
+      sources.addFirst(
+          new MapPropertySource("synthetic", Map.of("echo.simulation.identity-role", "HELPER")));
+      context.register(
+          MockExternalServicesFactory.FactoryConfiguration.class, InterfaceConsumer.class);
+      context.refresh();
+      assertEquals(1, context.getBeansOfType(ExternalServicesFactory.class).size());
+      ExternalServicesFactory factory = context.getBean(InterfaceConsumer.class).factory();
+      assertSame(context.getBean(ExternalServicesFactory.class), factory);
+      IdentityProvider identity = factory.identityProvider();
+      PartnerQualificationProvider partner = factory.partnerQualificationProvider();
+      EmergencyHandoverProvider emergency = factory.emergencyHandoverProvider();
+      GeolocationProvider geo = factory.geolocationProvider();
+      var identityResult = identity.authenticate().toCompletableFuture().get(2, TimeUnit.SECONDS);
+      assertTrue(identityResult.authenticated());
+      assertEquals(IdentityProvider.Role.HELPER, identityResult.role());
+      var qualification = partner.verify(PartnerQualificationProvider.QualificationRole.HELPER);
+      assertTrue(qualification.toCompletableFuture().get(2, TimeUnit.SECONDS).qualified());
+      var handover = emergency.transfer().toCompletableFuture().get(2, TimeUnit.SECONDS);
+      assertEquals(EmergencyHandoverProvider.Status.CONFIRMED, handover.status());
+      var location = geo.locate().toCompletableFuture().get(2, TimeUnit.SECONDS).orElseThrow();
+      assertEquals("TEST", location.regionCode());
+    }
+  }
+
+  record InterfaceConsumer(ExternalServicesFactory factory) {}
 }

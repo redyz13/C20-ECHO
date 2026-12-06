@@ -84,4 +84,34 @@ describe('IV_1_2793f2e0b7b9b35e RNF_I_3 - configured REST client', () => {
       getApiErrorCode({ code: 'unexpected message with spaces' }),
     ).toBeUndefined();
   });
+
+  it('IV_1_2793f2e0b7b9b35e RNF_I_3 - retains health and sends versioned REST requests with stable errors', async () => {
+    fetchMock
+      .mockResolvedValueOnce(Response.json({ status: 'UP' }))
+      .mockResolvedValueOnce(
+        Response.json({ code: 'AUTHENTICATION_REQUIRED' }, { status: 401 }),
+      );
+    const client = getRestClient('synthetic-bearer-token');
+    if (!client) throw new Error('Configured REST endpoint was not available');
+
+    const health = await getHealth({ client });
+    expect(health.data).toEqual({ status: 'UP' });
+    let failure: unknown;
+    try {
+      await getMyProfile({ client, throwOnError: true });
+    } catch (error) {
+      failure = error;
+    }
+    expect(getApiErrorCode(failure)).toBe('AUTHENTICATION_REQUIRED');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const requests = fetchMock.mock.calls.map(([request]) => {
+      if (!(request instanceof Request))
+        throw new Error('REST request was not a Request');
+      return [request.method, request.url];
+    });
+    expect(requests).toEqual([
+      ['GET', 'https://api.example.test/actuator/health'],
+      ['GET', 'https://api.example.test/api/v1/profiles/me'],
+    ]);
+  });
 });
