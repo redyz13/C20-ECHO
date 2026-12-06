@@ -664,6 +664,9 @@ def build_context(baseline, role, ids, max_bytes=DEFAULT_CONTEXT_BYTES):
         add_sections(selection, baseline.register["engineering_standards"][key]["path"], f"standard:{key}", sections)
     if any(req.startswith(("RF_", "RNF_U_", "RNF_L_3")) for req in scope["requirements"]) or scope["use_cases"] or items:
         design_sections = {5, 6, 7} if role == "planner" else {2, 3, 4, 6, 7}
+        # Responsive UI work needs the complete approved visual standard, not only navigation.
+        if "RNF_U_4" in scope["requirements"]:
+            design_sections = set(range(1, 8))
         add_sections(selection, baseline.register["engineering_standards"]["DESIGN_SYSTEM"]["path"],
                      "standard:DESIGN_SYSTEM", design_sections)
     if role in VERIFICATION_ROLES or cases or active_ids & set(baseline.records):

@@ -126,6 +126,22 @@ class BaselineContextTests(unittest.TestCase):
         self.assertNotIn(b"verification/tcs/test-cases/TC_6.10.md", text)
         self.assertFalse(any(entry["path"].startswith("docs/sources/") for entry in entries))
 
+    def test_responsive_ui_context_includes_all_design_system_sections_for_every_role(self):
+        path = self.baseline.register["engineering_standards"]["DESIGN_SYSTEM"]["path"]
+        source = self.snapshot.text(path).splitlines()
+        headings = [(i, line) for i, line in enumerate(source, 1)
+                    if line.startswith(tuple(f"## {n}. " for n in range(1, 8)))]
+        self.assertEqual(len(headings), 7)
+        for role in sorted(context.ROLES):
+            with self.subTest(role=role):
+                manifest, markdown = self.build(role, "RNF_U_1", "RNF_U_4", "RNF_PA_1", "RNF_L_3")
+                selected = {i for entry in manifest["selection"]
+                            if entry["path"] == context.GROUND + "/" + path
+                            for i in range(entry["start_line"], entry["end_line"] + 1)}
+                self.assertTrue(set(range(headings[0][0], len(source) + 1)) <= selected)
+                self.assertTrue(all(line.encode() in markdown for _, line in headings))
+                context.verify_context(self.snapshot, manifest, markdown)
+
     def test_selection_reproducibility_and_exact_slice_evidence(self):
         manifest, markdown = self.build("planner", "RF_GA_5", "RF_GU_3", "RF_GA_5")
         self.assertEqual((manifest, markdown), self.build("planner", "RF_GU_3", "RF_GA_5"))
