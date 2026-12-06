@@ -17,19 +17,14 @@ jest.mock('expo-constants', () => ({
 }));
 
 describe('IV_1_2793f2e0b7b9b35e RNF_I_3 - configured REST client', () => {
-  const originalFetch = globalThis.fetch;
-  const fetchMock = jest.fn<
-    ReturnType<typeof fetch>,
-    Parameters<typeof fetch>
-  >();
+  const fetchMock = jest.spyOn(globalThis, 'fetch');
 
   beforeEach(() => {
     fetchMock.mockReset();
-    globalThis.fetch = fetchMock;
   });
 
   afterAll(() => {
-    globalThis.fetch = originalFetch;
+    fetchMock.mockRestore();
   });
 
   it('retains the health operation and calls the configured endpoint', async () => {
@@ -79,7 +74,9 @@ describe('IV_1_2793f2e0b7b9b35e RNF_I_3 - configured REST client', () => {
     if (!(request instanceof Request))
       throw new Error('REST request was not a Request');
     expect(new URL(request.url).pathname).toBe('/api/v1/profiles/me');
-    expect(request.headers.get('Authorization')).toBe('******');
+    expect(request.headers.get('Authorization')).toBe(
+      'Bearer synthetic-bearer-token',
+    );
   });
 
   it('does not expose malformed error codes as stable API codes', () => {

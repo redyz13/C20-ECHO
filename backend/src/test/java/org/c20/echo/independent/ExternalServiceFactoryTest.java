@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
@@ -50,7 +51,8 @@ class ExternalServiceFactoryTest {
     ExternalServicesFactory factory =
         new MockExternalServicesFactory(
             settings(
-                MockExternalServicesFactory.Outcome.SUCCESS, Duration.ZERO, Duration.ofSeconds(1)));
+                MockExternalServicesFactory.Outcome.SUCCESS, Duration.ZERO, Duration.ofSeconds(1)),
+            scheduler);
 
     IdentityProvider identity = factory.identityProvider();
     PartnerQualificationProvider partner = factory.partnerQualificationProvider();
@@ -88,13 +90,18 @@ class ExternalServiceFactoryTest {
                 }
               };
           private final PartnerQualificationProvider partner =
-              role -> CompletableFuture.completedFuture(new QualificationResult(true));
+              role ->
+                  CompletableFuture.completedFuture(
+                      new PartnerQualificationProvider.QualificationResult(true));
           private final EmergencyHandoverProvider emergency =
-              () -> CompletableFuture.completedFuture(new HandoverResult(Status.CONFIRMED));
+              () ->
+                  CompletableFuture.completedFuture(
+                      new EmergencyHandoverProvider.HandoverResult(
+                          EmergencyHandoverProvider.Status.CONFIRMED));
           private final GeolocationProvider geolocation =
               () ->
                   CompletableFuture.completedFuture(
-                      Optional.of(new SimulatedLocation("SYNTHETIC")));
+                      Optional.of(new GeolocationProvider.SimulatedLocation("SYNTHETIC")));
 
           @Override
           public IdentityProvider identityProvider() {
@@ -160,7 +167,8 @@ class ExternalServiceFactoryTest {
             settings(
                 MockExternalServicesFactory.Outcome.SUCCESS,
                 Duration.ofMillis(250),
-                Duration.ofSeconds(2)));
+                Duration.ofSeconds(2)),
+            scheduler);
     PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
     when(transactionManager.getTransaction(any(TransactionDefinition.class)))
         .thenReturn(new SimpleTransactionStatus());
@@ -200,7 +208,8 @@ class ExternalServiceFactoryTest {
             settings(
                 MockExternalServicesFactory.Outcome.ERROR,
                 Duration.ofMillis(200),
-                Duration.ofSeconds(2)));
+                Duration.ofSeconds(2)),
+            scheduler);
 
     CompletionStage<EmergencyHandoverProvider.HandoverResult> failed =
         factory.emergencyHandoverProvider().transfer();
@@ -220,9 +229,8 @@ class ExternalServiceFactoryTest {
     ExternalServicesFactory factory =
         new MockExternalServicesFactory(
             settings(
-                MockExternalServicesFactory.Outcome.TIMEOUT,
-                Duration.ZERO,
-                Duration.ofMillis(250)));
+                MockExternalServicesFactory.Outcome.TIMEOUT, Duration.ZERO, Duration.ofMillis(250)),
+            scheduler);
 
     CompletionStage<EmergencyHandoverProvider.HandoverResult> timedOut =
         factory.emergencyHandoverProvider().transfer();
