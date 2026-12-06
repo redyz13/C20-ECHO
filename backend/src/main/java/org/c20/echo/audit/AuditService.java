@@ -70,9 +70,7 @@ public class AuditService {
 
   private static void requireOperationAuthority(Operation operation) {
     switch (operation) {
-      case CONTACT_DISCLOSURE ->
-          SecurityConfiguration.requireAnyAuthority(
-              "ROLE_CALLER", "ROLE_HELPER", "ROLE_SUPERVISOR");
+      case CONTACT_DISCLOSURE -> SecurityConfiguration.requireAnyAuthority("ROLE_SUPERVISOR");
       case QUALIFICATION_READ, QUALIFICATION_UPDATE, FALLBACK_REPORT_REVIEW ->
           SecurityConfiguration.requireAnyAuthority("ROLE_SUPERVISOR");
       case HANDOVER -> SecurityConfiguration.requireAnyAuthority("ROLE_HELPER", "ROLE_SUPERVISOR");
