@@ -1,12 +1,96 @@
 openapi: 3.0.3
 info:
-  title: echo API
+  title: E.C.H.O. API
   version: 0.1.0
+  description: |-
+    Shared REST contract reviewed against RAD v1.0.0 (UC_AO, UC_ACM, UC_GU, UC_GAI, UC_CS, UC_GSE and all four navigation graphs, pp. 84–86), SDD interfaces and DPD State. Approved for implementation of the owning increments; this approval does not certify their runtime behavior. Actors and roles are resolved from the authenticated server security context. Resource IDs are opaque and access is checked against the actor’s relationship with each resource. Error codes are stable; Italian messages are supplied by the client. A 202 acknowledges receipt only, not completion. Future operations describe contracts, not implemented services.
+x-echo-contract-review:
+  date: '2026-12-06'
+  useCases: [UC_AO, UC_ACM, UC_GU, UC_GAI, UC_CS, UC_GSE]
+  navigation: [caller-spid-cie, caller-sap, helper, supervisor]
+  decisions:
+    - Supervisor access to a selected Helper's synthetic phone number is restricted and audited.
+    - Marking a fallback report reviewed does not change its contents.
+    - Access outcomes are returned through REST without holding a transaction during provider waits.
+    - Proposal withdrawal is an internal server action, not a Caller permission.
+  evidence: |-
+    PM review of the shared REST contract — 6 December 2026.
+    Reviewed revision: ca98ed4d93ca017b0248ab2961697111da56bebc (PR #3).
+    Reviewed OpenAPI SHA-256: c6b8f14c1b415c16e2cad69710846f3bddfa2af707304292b420fec6b29dce62.
+    Sources: RAD v1.0.0 pp. 40–59 and pp. 84–86; SDD interfaces; DPD State; approved I01 inventory and TCS. PM approval applies to the API contract only.
+
+    Navigation cross-check:
+    - Ordinary Caller (p. 84): dashboard/session, own profile and edit, logout, request/cancellation, listening session and anonymous feedback. AccessSession, Profile, ProfileUpdate, ListeningRequestCreate/Status, SessionView and FeedbackSubmission/Outcome cover the data for these transitions.
+    - SAP Caller (p. 85): guest admission, request/cancellation, listening session and logout. GuestAdmissionRequest/Acknowledgement and the shared request/session DTOs apply; registered profile and feedback are excluded.
+    - Helper (p. 85): own profile and availability, addressed proposals, active session, SAP report and fallback report. HelperAvailabilityUpdate cannot set verified eligibility; SessionView exposes the minor flag to the assigned Helper; SapAbuseReportRequest and FallbackReportRequest are constrained to the relevant intervention.
+    - Supervisor (p. 86): own profile, registered Helper list/details and audited phone, qualifications, escalation assignments, report list/read/reviewed. HelperProfile/Contact, QualificationList/Update/VerificationOutcome, EscalationSummary/HandoverStatus and FallbackReport/ListItem support these screens; no unrelated Caller data or rejection privilege.
+
+    Operation and DTO authorization review (request -> successful response; — = no body):
+    - GET /actuator/health (getHealth): — -> 200 Health; public. I01; RNF_I_3. Public status only; existing health boundary retained.
+    - GET /api/v1/access/information (getAccessInformation): — -> 200 AccessInformation; public. UC_AO 1–2; UC_ACM 1–2. Notice and age/consent metadata only; no identity data.
+    - POST /api/v1/access/ordinary (startOrdinaryAccess): OrdinaryAccessRequest -> 200 AccessOutcome; public. UC_AO 3–6, alternatives/errors; UC_ACM 3–6. SPID/CIE choice and age declaration are inputs, not verified claims; provider decides role and admission; no session on refusal/cancel/error.
+    - POST /api/v1/access/parental-authorization (requestParentalAuthorization): ParentalAuthorizationRequest -> 200 AccessOutcome; public. UC_ACM 4–6, error II. Bound, expiring, single-use challenge; no parent access to profile or listening history.
+    - GET /api/v1/access/session (getAccessSession): — -> 200 AccessSession; authenticated actor. UC_AO 6; UC_ACM 6, alt I; Caller graphs. Current actor only; verified role, age and registered/SAP mode.
+    - DELETE /api/v1/access/session (logout): — -> 204 —; authenticated actor. Caller graphs; RF_GA_5. Own session only, including SAP.
+    - POST /api/v1/sap/admissions (admitGuest): GuestAdmissionRequest -> 201 GuestAdmissionAcknowledgement; public applicant. UC_ACM alt I, error I; SAP graph. 14–17, problematic parental involvement and consent; server checks installation limits and restrictions; no registered account.
+    - POST /api/v1/sap/abuse-reports (reportSapAbuse): SapAbuseReportRequest -> 202 AsyncAcknowledgement; assigned Helper. RF_GA_8; Helper graph. Assigned Helper reports an eligible SAP session; device resolved by server.
+    - GET /api/v1/profiles/me (getMyProfile): — -> 200 Profile; registered authenticated actor. RF_GU_4; registered role graphs. Own registered profile; no SAP profile or access to other identities.
+    - PATCH /api/v1/profiles/me (updateMyProfile): ProfileUpdate -> 200 Profile; registered authenticated actor. RF_GU_5; ordinary Caller graph. Only nickname and locale editable; verified identity fields excluded.
+    - DELETE /api/v1/profiles/me (deleteMyProfile): — -> 202 AsyncAcknowledgement; registered authenticated actor. RF_GA_7; RNF_S_1. Own registered account; receipt is not completed deletion; retention rules remain open.
+    - GET /api/v1/helpers/me/availability (getMyAvailability): — -> 200 HelperAvailability; Helper. RF_GU_3; Helper graph. Own slots and server-derived eligibility.
+    - PUT /api/v1/helpers/me/availability (updateMyAvailability): HelperAvailabilityUpdate -> 200 HelperAvailability; Helper. RF_GU_1, RF_GU_3; Helper graph. Slots writable; thematic and minor eligibility not self-assigned.
+    - GET /api/v1/helpers (listEligibleHelpers): — -> 200 HelperPage; authorized Supervisor. UC_GU 1–2; Supervisor graph. Supervisor management list of registered Helpers, not Caller browsing.
+    - GET /api/v1/helpers/{helperId} (getHelper): — -> 200 HelperProfile; authorized Supervisor. UC_GU 3–4; Supervisor graph. Selected Helper details and qualifications restricted to authorized management.
+    - GET /api/v1/helpers/{helperId}/contact (getHelperContact): — -> 200 HelperContact; authorized Supervisor. Supervisor graph: Mostra telefono; RNF_L_2. PM decision: selected Helper synthetic phone only, restricted to authorized Supervisor and audited.
+    - GET /api/v1/helpers/{helperId}/qualifications (getHelperQualifications): — -> 200 QualificationList; Supervisor. UC_GU 4; Supervisor graph. Authorized review of qualifications, not general access to personal data.
+    - PUT /api/v1/helpers/{helperId}/qualifications (updateHelperQualifications): QualificationUpdate -> 200 QualificationList; Supervisor. UC_GU alt 4.1–4.4. Supervisor update according to training; provider verification not caller-controlled; notify Helper.
+    - POST /api/v1/helpers/{helperId}/qualifications/verification (verifyHelperQualification): QualificationVerificationRequest -> 200 QualificationVerificationOutcome; Supervisor. UC_GU 5–7, errors. Server resolves partner code; terminal verification outcome; negative/error/timeout cannot grant qualification.
+    - GET /api/v1/listening/categories (listListeningCategories): — -> 200 ListeningCategory[]; authenticated Caller. UC_GAI 1–3; Caller graphs. Authenticated Caller, including admitted SAP; active-request guard remains server-side.
+    - POST /api/v1/listening/requests (createListeningRequest): ListeningRequestCreate -> 201 ListeningRequestStatus; authenticated Caller. UC_GAI 3–5, errors I–II. Nonempty categoryIds, optional description up to 500 characters, CHAT/AUDIO; age and eligibility derived by server.
+    - GET /api/v1/listening/requests/{requestId} (getListeningRequest): — -> 200 ListeningRequestStatus; owning Caller or assigned Helper. UC_GAI 7–10, error III; DPD State. Owning Caller/assigned Helper only; status and optional session link, no unrelated identities.
+    - DELETE /api/v1/listening/requests/{requestId} (cancelListeningRequest): — -> 204 —; owning Caller. UC_GAI alt I; DPD State. Caller may cancel only while waiting; cancellation wins simultaneous acceptance; system withdraws pending proposals.
+    - GET /api/v1/matching/proposals (listMyProposals): — -> 200 MatchingProposal[]; addressed Helper. UC_GAI 7–9. Only addressed Helper receives categories, description, channel and deadline; no Caller browsing.
+    - POST /api/v1/matching/proposals/{proposalId}/acceptance (acceptMatchingProposal): — -> 200 ProposalDecision; proposed Helper. UC_GAI 9–10. Addressed Helper only; first valid acceptance and cancellation precedence; return assigned session link.
+    - Proposal withdrawal: internal server transition; no REST endpoint or client permission. UC_GAI alternatives.
+    - POST /api/v1/matching/proposals/{proposalId}/rejection (rejectMatchingProposal): — -> 204 —; proposed Helper. UC_GAI alt III. Addressed Helper only before deadline; no availability penalty; system resumes matching.
+    - GET /api/v1/sessions/{sessionId} (getSession): — -> 200 SessionView; current session participant. UC_GAI 10; UC_CS; Caller/Helper graphs. Participant only; session-specific peer nickname; minor flag Helper-only and feedback flag ordinary Caller-only.
+    - DELETE /api/v1/sessions/{sessionId} (terminateSession): — -> 204 —; current session participant. UC_CS 1–4, alt I–III; UC_GSE. Participant termination; reject active escalation or new terminal-state command; SAP bypasses feedback.
+    - POST /api/v1/sessions/{sessionId}/turn-credentials (issueTurnCredentials): — -> 201 TurnCredentials; current session participant. RNF_I_2; Technology Stack. Active participant only; temporary credentials excluded from storage and diagnostics.
+    - POST /api/v1/sessions/{sessionId}/feedback (submitSessionFeedback): FeedbackSubmission -> 200 FeedbackOutcome; Caller participant. UC_CS 5–8, failure; ordinary Caller graph. Mandatory anonymous rating; ordinary Caller awaiting feedback only; retry on persistence failure; no Helper visibility.
+    - POST /api/v1/sessions/{sessionId}/interruption-reports (reportSessionInterruption): InterruptionReport -> 200 FeedbackOutcome; ordinary Caller participant. UC_CS alt IV; RF_GC_3. Ordinary Caller, same atomic feedback boundary; count intentional non-agreed interruption only once, not technical issues.
+    - GET /api/v1/supervisor/alerts (listSupervisorAlerts): — -> 200 SupervisorAlert[]; Supervisor. UC_CS alt IV; RF_GC_5. Own Supervisor alerts with minimum Helper identifier/report summary; no Caller identity.
+    - POST /api/v1/supervisor/alerts/{alertId}/acknowledgement (acknowledgeSupervisorAlert): — -> 204 —; assigned Supervisor. RF_GC_5; I01 inventory. Assigned Supervisor acknowledges own alert; no escalation rejection or closure privilege.
+    - POST /api/v1/sessions/{sessionId}/escalations (activateEscalation): — -> 202 EscalationAcknowledgement; Helper participant. UC_GSE 1–4, alt I–II; Helper graph. Assigned Helper active session; automatic assignment/reassignment or fallback; channel stays active; receipt not completed assignment.
+    - GET /api/v1/escalations/assignments/me (listMyEscalationAssignments): — -> 200 EscalationSummary[]; Supervisor. UC_GSE 2–4, 9; Supervisor graph. Own assigned and archived escalations; no rejection action.
+    - POST /api/v1/escalations/{escalationId}/confirmation (confirmEscalationAssignment): — -> 200 EscalationSummary; assigned Supervisor. UC_GSE 3–4, alt II. Currently assigned Supervisor before deadline; reject stale/reassigned commands.
+    - POST /api/v1/escalations/{escalationId}/resolution (resolveEscalationInternally): EscalationResolution -> 200 EscalationSummary; assigned Supervisor. UC_GSE alt III. Assigned Supervisor only when threat resolved; restore normal session and archive outcome.
+    - GET /api/v1/escalations/{escalationId}/handover (getHandoverStatus): — -> 200 HandoverStatus; assigned Supervisor or authorized fallback Helper. UC_GSE 7–8, error I. Assigned Supervisor or fallback Helper for current escalation; pending distinct from confirmed/error.
+    - POST /api/v1/escalations/{escalationId}/handover (requestEmergencyHandover): HandoverRequest -> 202 HandoverStatus; assigned Supervisor or authorized fallback Helper. UC_GSE 6–7, alt I, error I. Authorized actor requests subset; server decides necessary available data and decrypts only at provider boundary; no raw identity in REST response.
+    - POST /api/v1/fallback-reports (submitFallbackReport): FallbackReportRequest -> 201 FallbackReportReceipt; authorized fallback Helper. UC_GSE alt I 2.4–2.5; Helper graph. Fallback Helper after intervention; required actions and reasons; exclude transcripts and unnecessary identity.
+    - GET /api/v1/fallback-reports (listFallbackReports): — -> 200 FallbackReportListItem[]; authorized Supervisor. UC_GSE alt I 2.5; Supervisor graph. Authorized Supervisor discovery of reports, minimal list metadata.
+    - GET /api/v1/fallback-reports/{reportId} (reviewFallbackReport): — -> 200 FallbackReport; authorized Supervisor. UC_GSE alt I 2.5; Supervisor graph. Authorized review only; minimum report content, no conversation transcript.
+    - POST /api/v1/fallback-reports/{reportId} (markFallbackReportReviewed): — -> 200 FallbackReport; authorized Supervisor. Supervisor graph: Revisionato; PM decision. Authorized Supervisor sets reviewed status without changing report content.
+    - GET /api/v1/notifications (listMyNotifications): — -> 200 Notification[]; authenticated recipient. I01; SDD INotifiche. Authenticated recipient only; existing shared metadata boundary retained.
+    - DELETE /api/v1/notifications/{notificationId} (withdrawNotification): — -> 204 —; authenticated recipient. I01; SDD INotifiche. Current recipient only; idempotent withdrawal without unrelated existence disclosure.
+    - GET /api/v1/listening/requests/current (getCurrentListeningRequest): — -> 200 ListeningRequestStatus; registered or admitted SAP Caller. UC_GAI error I; Caller graphs. Own active request discovery for registered/admitted SAP Caller; no other actor data.
+    - POST /api/v1/escalations/{escalationId}/closure (closeConfirmedHandover): — -> 200 EscalationSummary; assigned Supervisor. UC_GSE 8–9, error I. Assigned Supervisor only after confirmed external responsibility; reject pending/error; archive and audit; preserve channel.
+
+    Common DTO checks: server-derived roles and actor/resource relationships; opaque identifiers; stable error codes; UTC timestamps; no REST audio/chat payload or caller-selected provider results. Only the authorized emergency provider may receive selectively decrypted information. WebSocket signaling is separate. Health and notification implementations remain the I01 runtime boundaries. All 44 prescribed TCS cases and product-level acceptance remain with the owning increments.
+    Validation of the corrected contract: SDK generation and check:api passed, TypeScript checking passed, 33/33 Jest tests passed, and 19/19 existing test blobs were preserved. Both branch and merge-candidate CI passed for ca98ed4.
+security:
+  - bearerAuth: []
+x-echo-realtime-transport:
+  protocol: Authenticated WebSocket
+  path: /ws/signaling
+  restSignalingOperations: false
+  sessionContentInRest: false
 paths:
   /actuator/health:
     get:
       operationId: getHealth
       summary: Get service health
+      description: Public operational health only; component details are not disclosed.
+      security: []
       responses:
         '200':
           description: Service is up.
@@ -20,12 +104,2157 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Health'
+  /api/v1/access/information:
+    get:
+      operationId: getAccessInformation
+      summary: Get age, consent and access information
+      description: Public, non-personal information. Does not authenticate or admit an actor.
+      security: []
+      x-echo-actor: public
+      responses:
+        '200':
+          description: Access requirements and notice version.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessInformation'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/access/ordinary:
+    post:
+      operationId: startOrdinaryAccess
+      summary: Start simulated ordinary identity access
+      description: Reject under-14 access and provide the information path. SPID/CIE choice is not proof of identity.
+        The simulated provider determines verified identity, age and role. A Supervisor must also pass partner
+        qualification verification. Wait asynchronously for the provider without holding a database transaction. Return the terminal REST outcome or
+        the bound parental challenge, never an authenticated session for refusal, cancellation or error.
+      security: []
+      x-echo-actor: public
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrdinaryAccessRequest'
+      responses:
+        '200':
+          description: Access outcome or parental authorization challenge.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessOutcome'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          $ref: '#/components/responses/ProviderUnavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/access/parental-authorization:
+    post:
+      operationId: requestParentalAuthorization
+      summary: Start parental authorization verification
+      description: Verify the opaque challenge against the initiating access flow and the provider result. The challenge
+        is short-lived, single-use and bound to the initiating client; it is not an authenticated user credential.
+        Refusal or expiry denies access. The parent obtains no profile, request or conversation access. Deliver the
+        session only to the initiating minor flow after verified authorization.
+      security: []
+      x-echo-actor: public
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ParentalAuthorizationRequest'
+      responses:
+        '200':
+          description: Verified parental authorization outcome; session only after admission.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessOutcome'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/ProviderUnavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/access/session:
+    get:
+      operationId: getAccessSession
+      summary: Get the authenticated actor's own access session
+      x-echo-actor: authenticated actor
+      x-echo-resource-scope: current actor only
+      responses:
+        '200':
+          description: Current verified session and minimum role data.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AccessSession'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      description: Return the current verified session only. Ordinary access requires verified identity and role; SAP is
+        guest Caller mode only. No account or role is chosen through this DTO. Session credentials are established by
+        the access flow and kept out of diagnostics.
+    delete:
+      operationId: logout
+      summary: Terminate the authenticated actor's own access session
+      description: Idempotent terminal operation; repeating logout has no additional effect.
+      x-echo-actor: authenticated actor
+      x-echo-resource-scope: current actor only
+      responses:
+        '204':
+          description: Session ended or was already ended.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/sap/admissions:
+    post:
+      operationId: admitGuest
+      summary: Request Safe Access Path guest admission
+      description: Admit only a declared 14–17 Caller who indicates problematic parental involvement and accepts the
+        notice. The server verifies the installation-bound device credential, restriction and usage window and records a
+        successful use atomically with admission. No SPID/CIE or parent account is required. No Caller-selected device
+        identifier grants admission. Use the server-issued opaque installation credential, protected by a browser cookie
+        on web or authorized secure storage on native. Store only its digest server-side; installation identity is not
+        proof of physical device identity.
+      security: []
+      x-echo-actor: public applicant
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GuestAdmissionRequest'
+      responses:
+        '201':
+          description: Guest admission completed and usage recorded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GuestAdmissionAcknowledgement'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/sap/abuse-reports:
+    post:
+      operationId: reportSapAbuse
+      summary: Report suspected Safe Access Path misuse
+      description: Only the assigned Helper after a SAP session may report suspected misuse; resolve the device from the
+        server session association and permanently restrict SAP use. Never reveal the device identifier to the reporting
+        Helper.
+      x-echo-actor: assigned Helper
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SapAbuseReportRequest'
+      responses:
+        '202':
+          description: Report accepted for processing.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AsyncAcknowledgement'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/profiles/me:
+    get:
+      operationId: getMyProfile
+      summary: Read the authenticated actor's minimum profile
+      x-echo-actor: registered authenticated actor
+      x-echo-resource-scope: own registered profile only; no SAP guests
+      responses:
+        '200':
+          description: Minimum profile data for the actor's own screen.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      description: Return the registered actor’s own profile; verified SPID/CIE attributes are read-only and never
+        exposed to other participants.
+    patch:
+      operationId: updateMyProfile
+      summary: Update editable fields in the authenticated actor's own profile
+      x-echo-actor: registered authenticated actor
+      x-echo-resource-scope: own registered profile only; no SAP guests
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfileUpdate'
+      responses:
+        '200':
+          description: Updated minimum profile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Profile'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      description: Update only non-provider profile preferences. Verified name, birth date, identity and qualification
+        data cannot be modified by this endpoint.
+    delete:
+      operationId: deleteMyProfile
+      summary: Request deletion of the authenticated actor's account
+      description: Accept deletion of the actor’s own registered account only. Remove personal data subject to approved
+        retention requirements; audit records are pseudonymized. A 202 is not deletion completion.
+      x-echo-actor: registered authenticated actor
+      x-echo-resource-scope: own registered profile only; no SAP guests
+      responses:
+        '202':
+          description: Deletion request accepted, not completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AsyncAcknowledgement'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/helpers/me/availability:
+    get:
+      operationId: getMyAvailability
+      summary: Read the authenticated Helper's availability
+      x-echo-actor: Helper
+      x-echo-resource-scope: current actor only
+      responses:
+        '200':
+          description: Helper availability and thematic eligibility.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HelperAvailability'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    put:
+      operationId: updateMyAvailability
+      summary: Replace the authenticated Helper's availability
+      x-echo-actor: Helper
+      x-echo-resource-scope: current actor only
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HelperAvailabilityUpdate'
+      responses:
+        '200':
+          description: Updated availability.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HelperAvailability'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      description: Update only the Helper’s own schedule. The server derives thematic and minor eligibility from
+        verified or Supervisor-assigned qualifications; this endpoint cannot grant qualifications.
+  /api/v1/helpers:
+    get:
+      operationId: listEligibleHelpers
+      summary: List registered Helpers for qualification management
+      description: List all registered Helpers for authorized Supervisor qualification management; no Caller browsing or
+        pre-match identification. Optional filters do not change the underlying authorization scope.
+      x-echo-actor: authorized Supervisor
+      parameters:
+        - name: theme
+          in: query
+          schema:
+            type: string
+            maxLength: 40
+        - name: acceptsMinorCallers
+          in: query
+          schema:
+            type: boolean
+        - name: cursor
+          in: query
+          description: Opaque pagination cursor.
+          schema:
+            type: string
+            maxLength: 256
+      responses:
+        '200':
+          description: Registered Helper profiles for authorized management.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HelperPage'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      x-echo-resource-scope: registered Helper management
+  /api/v1/helpers/{helperId}:
+    parameters:
+      - $ref: '#/components/parameters/HelperId'
+    get:
+      operationId: getHelper
+      summary: Read a registered Helper profile
+      x-echo-actor: authorized Supervisor
+      x-echo-resource-scope: registered Helper management
+      responses:
+        '200':
+          description: Minimum Helper profile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HelperProfile'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      description: Return the selected registered Helper’s minimum personal details and qualifications to an authorized
+        Supervisor. Audit personal-data access. Other participants receive only session-scoped pseudonyms through the
+        session operation.
+  /api/v1/helpers/{helperId}/contact:
+    parameters:
+      - $ref: '#/components/parameters/HelperId'
+    get:
+      operationId: getHelperContact
+      summary: Read the authorized Helper contact field
+      description: Only an authorized Supervisor in Helper management may read the selected Helper’s synthetic phone number,
+        when available. Audit the access without recording the phone number. Never expose it to Caller or Helper peers.
+      x-echo-actor: authorized Supervisor
+      x-echo-resource-scope: authorized Helper management
+      responses:
+        '200':
+          description: Minimum authorized contact field, if available.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HelperContact'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/helpers/{helperId}/qualifications:
+    parameters:
+      - $ref: '#/components/parameters/HelperId'
+    get:
+      operationId: getHelperQualifications
+      summary: Read Helper qualifications
+      x-echo-actor: Supervisor
+      x-echo-resource-scope: authorized qualification review
+      responses:
+        '200':
+          description: Qualification codes and verification status.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QualificationList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    put:
+      operationId: updateHelperQualifications
+      summary: Update Helper qualifications
+      description: Supervisor-authorized update; changes are audited and the Helper is notified.
+      x-echo-actor: Supervisor
+      x-echo-resource-scope: authorized qualification update
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QualificationUpdate'
+      responses:
+        '200':
+          description: Updated qualifications.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QualificationList'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/helpers/{helperId}/qualifications/verification:
+    parameters:
+      - $ref: '#/components/parameters/HelperId'
+    post:
+      operationId: verifyHelperQualification
+      summary: Verify a qualification with the simulated partner
+      description: Verify the selected qualification against the partner organization using the server-resolved partner
+        code. Missing code is invalid; negative verification leaves the qualification inactive, while provider failure
+        or timeout does not fabricate a positive result. Notify the Helper as specified. Provider waiting is outside
+        critical transactions.
+      x-echo-actor: Supervisor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QualificationVerificationRequest'
+      responses:
+        '200':
+          description: Completed partner verification; technical failures return an error.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QualificationVerificationOutcome'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/ProviderUnavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/listening/categories:
+    get:
+      operationId: listListeningCategories
+      summary: List available listening request categories
+      x-echo-actor: authenticated Caller
+      responses:
+        '200':
+          description: Current category identifiers and display labels.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ListeningCategory'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      description: Registered or admitted SAP Caller. The server checks whether an active request already exists before
+        permitting a new submission.
+  /api/v1/listening/requests:
+    post:
+      operationId: createListeningRequest
+      summary: Create a listening request
+      x-echo-actor: authenticated Caller
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ListeningRequestCreate'
+      responses:
+        '201':
+          description: Request created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListeningRequestStatus'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      description: Registered or admitted SAP Caller. Require at least one valid category, optional description of at
+        most 500 characters and CHAT or AUDIO. The server derives age category from the verified session and prevents a
+        second active request. No Caller-selected eligibility flag.
+  /api/v1/listening/requests/{requestId}:
+    parameters:
+      - $ref: '#/components/parameters/RequestId'
+    get:
+      operationId: getListeningRequest
+      summary: Read a request within the actor's authorized participation
+      x-echo-actor: owning Caller or assigned Helper
+      x-echo-resource-scope: participant-bound
+      responses:
+        '200':
+          description: Request status only; no session content.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListeningRequestStatus'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      description: Return only authorized request state and session linkage. The Caller can recover the waiting screen
+        after reconnecting; UNASSIGNED is distinct from CANCELLED. A Helper may read only their assigned request.
+    delete:
+      operationId: cancelListeningRequest
+      summary: Cancel the actor's cancellable listening request
+      description: Allow cancellation while waiting only. Concurrent cancellation wins over acceptance; all pending
+        proposals are withdrawn by the system. Reject a new cancellation after assignment or any terminal state with
+        STATE_CONFLICT; a retry of the same command must not create another effect.
+      x-echo-actor: owning Caller
+      x-echo-resource-scope: current request only
+      responses:
+        '204':
+          description: Request cancelled, or an exact retry of a previously successful cancellation.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/matching/proposals:
+    get:
+      operationId: listMyProposals
+      summary: List proposals visible to the authenticated actor
+      x-echo-actor: addressed Helper
+      x-echo-resource-scope: own addressed proposals
+      responses:
+        '200':
+          description: Current proposals and status.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/MatchingProposal'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      description: Only the Helper addressed by a proposal may read it. Show categories, optional description, channel
+        and deadline, never a Caller identity or other Helpers’ proposals. Caller sees request status only.
+  /api/v1/matching/proposals/{proposalId}/acceptance:
+    parameters:
+      - $ref: '#/components/parameters/ProposalId'
+    post:
+      operationId: acceptMatchingProposal
+      summary: Accept a proposal addressed to the authenticated actor
+      description: Only the addressed Helper may accept within the proposal and request deadlines. First acceptance wins
+        unless simultaneous Caller cancellation prevails. The system withdraws the other proposals and returns the
+        assigned session ID. Reject a new conflicting terminal command.
+      x-echo-actor: proposed Helper
+      x-echo-resource-scope: addressed proposal only
+      responses:
+        '200':
+          description: Current accepted proposal state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProposalDecision'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/matching/proposals/{proposalId}/rejection:
+    parameters:
+      - $ref: '#/components/parameters/ProposalId'
+    post:
+      operationId: rejectMatchingProposal
+      summary: Reject a proposal addressed to the authenticated actor
+      description: The addressed Helper may reject a pending proposal before its deadline. The server withdraws it and
+        continues matching as specified; rejection never changes availability or incurs a penalty. Reject new invalid
+        terminal transitions.
+      x-echo-actor: proposed Helper
+      x-echo-resource-scope: addressed proposal only
+      responses:
+        '204':
+          description: Proposal rejected, or an exact retry of a previously successful rejection.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/sessions/{sessionId}:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+    get:
+      operationId: getSession
+      summary: Read a session for one of its participants
+      description: Authorized participant only. Return session-specific peer nickname; only the assigned Helper sees
+        whether the Caller is a minor. Return feedbackRequired only to the ordinary Caller, and escalation status only to the assigned Helper.
+        Never return conversation content, stable peer identity or signaling payloads.
+      x-echo-actor: current session participant
+      x-echo-resource-scope: participant-bound
+      responses:
+        '200':
+          description: Participant-scoped session metadata.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionView'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      operationId: terminateSession
+      summary: Terminate a session for an authorized participant
+      description: Reject voluntary closure during active escalation and new closure of a terminal session. Ordinary
+        Caller proceeds to AWAITING_FEEDBACK; SAP skips feedback and completes the request. Exact retries must not
+        repeat effects. Real-time transport remains WebRTC/WebSocket.
+      x-echo-actor: current session participant
+      x-echo-resource-scope: participant-bound
+      responses:
+        '204':
+          description: Session terminated, or an exact retry of a previously successful termination.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/sessions/{sessionId}/turn-credentials:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+    post:
+      operationId: issueTurnCredentials
+      summary: Issue short-lived TURN credentials to a session participant
+      x-echo-actor: current session participant
+      x-echo-resource-scope: participant-bound
+      responses:
+        '201':
+          description: Short-lived credentials for the authenticated participant.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TurnCredentials'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      description: Issue short-lived credentials for the authorized active session participant only; do not log or
+        persist the credentials.
+  /api/v1/sessions/{sessionId}/feedback:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+    post:
+      operationId: submitSessionFeedback
+      summary: Submit anonymous Caller feedback
+      description: Ordinary Caller only while awaiting feedback. Record mandatory rating and optional report atomically,
+        then complete the request. On failure retain AWAITING_FEEDBACK for retry. Count an intentional non-agreed
+        interruption exactly once, never a technical problem; feedback is anonymous and not visible to Helper. SAP is
+        excluded.
+      x-echo-actor: Caller participant
+      x-echo-resource-scope: completed eligible session
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FeedbackSubmission'
+      responses:
+        '200':
+          description: Feedback and any report recorded; request completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeedbackOutcome'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/sessions/{sessionId}/interruption-reports:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+    post:
+      operationId: reportSessionInterruption
+      summary: Report an intentional, non-agreed interruption
+      x-echo-actor: ordinary Caller participant
+      x-echo-resource-scope: own completed session awaiting feedback
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InterruptionReport'
+      responses:
+        '200':
+          description: Feedback and interruption report recorded; request completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FeedbackOutcome'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      description: Alternative atomic submission of mandatory feedback with an interruption report by the ordinary
+        Caller awaiting feedback. Shares the same single-submission boundary as submitSessionFeedback; never submit
+        both. Count only non-agreed interruptions; no independent post-feedback report or duplicate count. SAP and
+        Helper cannot submit.
+  /api/v1/supervisor/alerts:
+    get:
+      operationId: listSupervisorAlerts
+      summary: List alerts assigned to the authenticated Supervisor
+      x-echo-actor: Supervisor
+      x-echo-resource-scope: own assignments only
+      responses:
+        '200':
+          description: Alert metadata and current handling status.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/SupervisorAlert'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      description: Authorized Supervisor only. Interruption alerts include the Helper identifier and minimum report
+        summary; no identifying Caller data, conversation content or access to participant messages.
+  /api/v1/supervisor/alerts/{alertId}/acknowledgement:
+    parameters:
+      - $ref: '#/components/parameters/AlertId'
+    post:
+      operationId: acknowledgeSupervisorAlert
+      summary: Acknowledge an alert assigned to the authenticated Supervisor
+      description: Idempotent acknowledgement; assignment is derived from the security context.
+      x-echo-actor: assigned Supervisor
+      x-echo-resource-scope: own assignment only
+      responses:
+        '204':
+          description: Alert acknowledged or already acknowledged.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/sessions/{sessionId}/escalations:
+    parameters:
+      - $ref: '#/components/parameters/SessionId'
+    post:
+      operationId: activateEscalation
+      summary: Activate Safe Escalation for an active session
+      description: Assigned Helper in an active session only. Automatically assign the first available Supervisor
+        without rejection; reassign on confirmation timeout or enter fallback when no further Supervisor is available.
+        Keep the listening channel active. A receipt is not a completed assignment; status is visible to the authorized
+        Helper via session state and application events.
+      x-echo-actor: Helper participant
+      x-echo-resource-scope: current active session only
+      responses:
+        '202':
+          description: Escalation activation accepted, not assigned or completed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EscalationAcknowledgement'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/escalations/assignments/me:
+    get:
+      operationId: listMyEscalationAssignments
+      summary: List the authenticated Supervisor's escalation assignments
+      x-echo-actor: Supervisor
+      x-echo-resource-scope: current actor's assignments only
+      responses:
+        '200':
+          description: Assigned escalation metadata.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/EscalationSummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+      description: Return only the Supervisor’s assigned and archived escalations. Assignment is automatic; no reject
+        operation.
+  /api/v1/escalations/{escalationId}/confirmation:
+    parameters:
+      - $ref: '#/components/parameters/EscalationId'
+    post:
+      operationId: confirmEscalationAssignment
+      summary: Confirm the authenticated Supervisor's assignment
+      description: Only the currently assigned Supervisor before the confirmation deadline. Reject stale or reassigned
+        confirmations.
+      x-echo-actor: assigned Supervisor
+      x-echo-resource-scope: own assignment only
+      responses:
+        '200':
+          description: Current assignment state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EscalationSummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/escalations/{escalationId}/resolution:
+    parameters:
+      - $ref: '#/components/parameters/EscalationId'
+    post:
+      operationId: resolveEscalationInternally
+      summary: Resolve an escalation without external handover
+      description: Assigned Supervisor only when no imminent threat remains. Restore normal session management, archive
+        the escalation and record minimum audit metadata at the specified time after closure.
+      x-echo-actor: assigned Supervisor
+      x-echo-resource-scope: own assignment only
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EscalationResolution'
+      responses:
+        '200':
+          description: Current terminal escalation state.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EscalationSummary'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/escalations/{escalationId}/handover:
+    parameters:
+      - $ref: '#/components/parameters/EscalationId'
+    get:
+      operationId: getHandoverStatus
+      summary: Read external handover status for an authorized escalation participant
+      x-echo-actor: assigned Supervisor or authorized fallback Helper
+      x-echo-resource-scope: current escalation only
+      responses:
+        '200':
+          description: Handover status; pending is not confirmation of transfer.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HandoverStatus'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      operationId: requestEmergencyHandover
+      summary: Request simulated emergency-service handover
+      description: Only the assigned Supervisor or authorized fallback Helper may request a handover in imminent danger.
+        The server selects available and strictly necessary data, decrypts only for the dedicated provider boundary and
+        never returns raw personal data in REST. On error preserve the channel and open escalation; 202 is not
+        confirmation. Confirmed responsibility permits closure.
+      x-echo-actor: assigned Supervisor or authorized fallback Helper
+      x-echo-resource-scope: current escalation only
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HandoverRequest'
+      responses:
+        '202':
+          description: Handover request accepted; completion remains pending.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HandoverStatus'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '503':
+          $ref: '#/components/responses/ProviderUnavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/fallback-reports:
+    post:
+      operationId: submitFallbackReport
+      summary: Submit a required fallback report
+      description: Authorized fallback Helper only after intervention. Both actions and reasons are mandatory and must
+        be nonblank. Do not retain conversation content or unnecessary identity data. Keep the listening channel active
+        and close fallback reporting only after persistence succeeds. Record minimum audit metadata at the specified
+        time after closure.
+      x-echo-actor: authorized fallback Helper
+      x-echo-resource-scope: own fallback intervention only
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FallbackReportRequest'
+      responses:
+        '201':
+          description: Fallback report recorded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FallbackReportReceipt'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    get:
+      operationId: listFallbackReports
+      summary: List authorized fallback reports
+      description: Authorized Supervisor only; read minimum report summaries for reporting. No Caller identifying data.
+      x-echo-actor: authorized Supervisor
+      responses:
+        '200':
+          description: Authorized report identifiers and review status.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/FallbackReportListItem'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/fallback-reports/{reportId}:
+    parameters:
+      - $ref: '#/components/parameters/ReportId'
+    get:
+      operationId: reviewFallbackReport
+      summary: Review a fallback report
+      description: Authorized Supervisor only; audit access, return actions and reasons and reviewed status, without
+        Caller identifying information. Reading does not mark the report reviewed.
+      x-echo-actor: authorized Supervisor
+      x-echo-resource-scope: authorized review only
+      responses:
+        '200':
+          description: Structured fallback report metadata.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FallbackReport'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      operationId: markFallbackReportReviewed
+      summary: Mark an authorized fallback report reviewed
+      description: An authorized Supervisor may mark a fallback report reviewed. The operation is audited and idempotent;
+        it changes only the reviewed flag, not the report content or escalation status.
+      x-echo-actor: authorized Supervisor
+      responses:
+        '200':
+          description: Report marked reviewed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FallbackReport'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/notifications:
+    get:
+      operationId: listMyNotifications
+      summary: List active notifications for the authenticated recipient
+      x-echo-actor: authenticated recipient
+      x-echo-resource-scope: current recipient only
+      responses:
+        '200':
+          description: Recipient-scoped notification metadata.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Notification'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/notifications/{notificationId}:
+    parameters:
+      - $ref: '#/components/parameters/NotificationId'
+    delete:
+      operationId: withdrawNotification
+      summary: Withdraw a notification for its authenticated recipient
+      description: Idempotent; another recipient's notification is indistinguishable from an absent notification.
+      x-echo-actor: authenticated recipient
+      x-echo-resource-scope: current recipient only
+      responses:
+        '204':
+          description: Notification withdrawn or unavailable to this recipient.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/listening/requests/current:
+    get:
+      operationId: getCurrentListeningRequest
+      summary: Recover the Caller’s current request
+      description: Own active request, including awaiting feedback; 404 if absent. No other Caller’s state is exposed.
+      x-echo-actor: registered or admitted SAP Caller
+      responses:
+        '200':
+          description: Current request and session linkage.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListeningRequestStatus'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/v1/escalations/{escalationId}/closure:
+    parameters:
+      - $ref: '#/components/parameters/EscalationId'
+    post:
+      operationId: closeConfirmedHandover
+      summary: Close an escalation after confirmed emergency handover
+      description: The assigned Supervisor may close only after external responsibility is confirmed. Archive the
+        assignment, preserve the listening channel and record minimum audit metadata at the specified time after
+        closure. Reject pending or failed transfers and stale assignments. Fallback reporting remains mandatory for the
+        authorized fallback Helper.
+      x-echo-actor: assigned Supervisor
+      responses:
+        '200':
+          description: Escalation closed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EscalationSummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '409':
+          $ref: '#/components/responses/Conflict'
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: |
+        Authenticated session credentials are supplied by the existing server-side
+        access flow. The actor and roles are never accepted as request DTO fields.
+  parameters:
+    HelperId:
+      name: helperId
+      in: path
+      required: true
+      description: Opaque Helper resource identifier.
+      schema:
+        type: string
+        format: uuid
+    RequestId:
+      name: requestId
+      in: path
+      required: true
+      description: Opaque listening-request identifier.
+      schema:
+        type: string
+        format: uuid
+    ProposalId:
+      name: proposalId
+      in: path
+      required: true
+      description: Opaque proposal identifier.
+      schema:
+        type: string
+        format: uuid
+    SessionId:
+      name: sessionId
+      in: path
+      required: true
+      description: Opaque session identifier.
+      schema:
+        type: string
+        format: uuid
+    AlertId:
+      name: alertId
+      in: path
+      required: true
+      description: Opaque alert identifier.
+      schema:
+        type: string
+        format: uuid
+    EscalationId:
+      name: escalationId
+      in: path
+      required: true
+      description: Opaque escalation identifier.
+      schema:
+        type: string
+        format: uuid
+    ReportId:
+      name: reportId
+      in: path
+      required: true
+      description: Opaque fallback-report identifier.
+      schema:
+        type: string
+        format: uuid
+    NotificationId:
+      name: notificationId
+      in: path
+      required: true
+      description: Opaque notification identifier.
+      schema:
+        type: string
+        format: uuid
+  responses:
+    BadRequest:
+      description: Request structure or parameter is invalid.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Unauthorized:
+      description: Authentication is required or has expired.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Forbidden:
+      description: The authenticated actor is not authorized for this resource or operation.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    NotFound:
+      description: Resource is absent or not visible to this actor.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    Conflict:
+      description: Operation conflicts with the current resource state.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    ValidationError:
+      description: A semantically invalid request was rejected.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    TooManyRequests:
+      description: Request rate or simulated operation capacity was exceeded.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    ProviderUnavailable:
+      description: External provider failed or timed out; no success is implied.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    InternalError:
+      description: Unexpected failure. Response contains no stack trace or sensitive data.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
   schemas:
     Health:
       type: object
+      additionalProperties: false
       required: [status]
       properties:
         status:
           type: string
           enum: [UP, DOWN, OUT_OF_SERVICE, UNKNOWN]
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      required: [code]
+      properties:
+        code:
+          type: string
+          enum:
+            - INVALID_REQUEST
+            - VALIDATION_ERROR
+            - AUTHENTICATION_REQUIRED
+            - ACCESS_DENIED
+            - RESOURCE_NOT_FOUND
+            - STATE_CONFLICT
+            - RATE_LIMITED
+            - PROVIDER_UNAVAILABLE
+            - INTERNAL_ERROR
+        correlationId:
+          type: string
+          format: uuid
+          description: Opaque diagnostic correlation identifier; no actor or payload data.
+    AccessInformation:
+      type: object
+      additionalProperties: false
+      required: [minimumAge, ageDeclarationRequired, parentalAuthorizationRequired, noticeVersion]
+      properties:
+        minimumAge:
+          type: integer
+          minimum: 14
+          enum:
+            - 14
+        ageDeclarationRequired:
+          type: boolean
+        parentalAuthorizationRequired:
+          type: boolean
+        noticeVersion:
+          type: string
+          maxLength: 40
+    OrdinaryAccessRequest:
+      type: object
+      additionalProperties: false
+      required: [declaredAgeCategory, consentAccepted, consentVersion, authenticationMethod]
+      properties:
+        declaredAgeCategory:
+          type: string
+          enum:
+            - UNDER_14
+            - MINOR
+            - ADULT
+        consentAccepted:
+          type: boolean
+          enum: [true]
+        consentVersion:
+          type: string
+          maxLength: 40
+        authenticationMethod:
+          type: string
+          enum:
+            - SPID
+            - CIE
+    ParentalAuthorizationRequest:
+      type: object
+      additionalProperties: false
+      required: [accessChallengeId]
+      properties:
+        accessChallengeId:
+          type: string
+          format: uuid
+          description: Opaque challenge issued by the access flow.
+    AsyncAcknowledgement:
+      type: object
+      additionalProperties: false
+      required: [operationId, status]
+      properties:
+        operationId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [ACCEPTED, PENDING]
+          description: Receipt only; not a completion or authorization result.
+    AccessSession:
+      type: object
+      additionalProperties: false
+      required: [sessionId, role, authenticated, mode, expiresAt, ageCategory]
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+        role:
+          type: string
+          enum: [CALLER, HELPER, SUPERVISOR]
+        authenticated:
+          type: boolean
+          enum: [true]
+        mode:
+          type: string
+          enum:
+            - ORDINARY
+            - SAP_GUEST
+        expiresAt:
+          type: string
+          format: date-time
+        ageCategory:
+          type: string
+          enum:
+            - MINOR
+            - ADULT
+    GuestAdmissionRequest:
+      type: object
+      additionalProperties: false
+      required: [declaredAgeCategory, parentInvolvementProblematic, consentAccepted, consentVersion]
+      properties:
+        declaredAgeCategory:
+          type: string
+          enum: [AGE_14_TO_17, UNDER_14, ADULT]
+        parentInvolvementProblematic:
+          type: boolean
+        consentAccepted:
+          type: boolean
+          enum: [true]
+        consentVersion:
+          type: string
+          maxLength: 40
+    GuestAdmissionAcknowledgement:
+      type: object
+      additionalProperties: false
+      required:
+        - admissionId
+        - status
+        - session
+      properties:
+        admissionId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+            - ADMITTED
+        session:
+          $ref: '#/components/schemas/AccessSession'
+    SapAbuseReportRequest:
+      type: object
+      additionalProperties: false
+      required: [sessionId, category]
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+        category:
+          type: string
+          enum: [SUSPECTED_MISUSE]
+    Profile:
+      type: object
+      additionalProperties: false
+      required: [displayNickname, ageCategory, locale, givenName, familyName, birthDate]
+      properties:
+        displayNickname:
+          type: string
+          maxLength: 40
+        ageCategory:
+          type: string
+          enum: [MINOR, ADULT]
+        locale:
+          type: string
+          maxLength: 20
+        givenName:
+          type: string
+          readOnly: true
+        familyName:
+          type: string
+          readOnly: true
+        birthDate:
+          type: string
+          format: date
+          readOnly: true
+    ProfileUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        displayNickname:
+          type: string
+          minLength: 1
+          maxLength: 40
+        locale:
+          type: string
+          minLength: 2
+          maxLength: 20
+    HelperAvailability:
+      type: object
+      additionalProperties: false
+      required: [slots, themes, acceptsMinorCallers]
+      properties:
+        slots:
+          type: array
+          items:
+            $ref: '#/components/schemas/AvailabilitySlot'
+        themes:
+          type: array
+          items:
+            type: string
+            maxLength: 40
+        acceptsMinorCallers:
+          type: boolean
+    HelperAvailabilityUpdate:
+      type: object
+      additionalProperties: false
+      required: [slots]
+      properties:
+        slots:
+          type: array
+          items:
+            $ref: '#/components/schemas/AvailabilitySlot'
+    AvailabilitySlot:
+      type: object
+      additionalProperties: false
+      required: [dayOfWeek, startTime, endTime, timeZone]
+      properties:
+        dayOfWeek:
+          type: string
+          enum: [MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY, SATURDAY, SUNDAY]
+        startTime:
+          type: string
+          format: time
+        endTime:
+          type: string
+          format: time
+        timeZone:
+          type: string
+          maxLength: 64
+    HelperPage:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/HelperProfile'
+        nextCursor:
+          type: string
+          maxLength: 256
+    HelperProfile:
+      type: object
+      additionalProperties: false
+      required: [helperId, displayNickname, themes, acceptsMinorCallers, givenName, familyName, qualifications]
+      properties:
+        helperId:
+          type: string
+          format: uuid
+        displayNickname:
+          type: string
+          maxLength: 40
+        themes:
+          type: array
+          items:
+            type: string
+            maxLength: 40
+        acceptsMinorCallers:
+          type: boolean
+        givenName:
+          type: string
+          readOnly: true
+        familyName:
+          type: string
+          readOnly: true
+        qualifications:
+          $ref: '#/components/schemas/QualificationList'
+    HelperContact:
+      type: object
+      additionalProperties: false
+      required:
+        - helperId
+      properties:
+        helperId:
+          type: string
+          format: uuid
+        phoneNumber:
+          type: string
+          description: Synthetic Helper phone number, if available and authorized; never a Caller phone number.
+    Qualification:
+      type: object
+      additionalProperties: false
+      required: [code, active, partnerVerified, acceptsMinorCallers]
+      properties:
+        code:
+          type: string
+          maxLength: 40
+        active:
+          type: boolean
+        partnerVerified:
+          type: boolean
+        acceptsMinorCallers:
+          type: boolean
+    QualificationList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Qualification'
+    QualificationUpdate:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/QualificationAssignment'
+    QualificationAssignment:
+      type: object
+      additionalProperties: false
+      required: [code, active, acceptsMinorCallers]
+      properties:
+        code:
+          type: string
+          maxLength: 40
+        active:
+          type: boolean
+        acceptsMinorCallers:
+          type: boolean
+    QualificationVerificationRequest:
+      type: object
+      additionalProperties: false
+      required: [qualificationCode]
+      properties:
+        qualificationCode:
+          type: string
+          maxLength: 40
+    ListeningCategory:
+      type: object
+      additionalProperties: false
+      required: [categoryId, label]
+      properties:
+        categoryId:
+          type: string
+          maxLength: 40
+        label:
+          type: string
+          maxLength: 80
+    ListeningRequestCreate:
+      type: object
+      additionalProperties: false
+      required:
+        - categoryIds
+        - desiredChannel
+      properties:
+        categoryIds:
+          type: array
+          items:
+            type: string
+            maxLength: 40
+          minItems: 1
+          uniqueItems: true
+        description:
+          type: string
+          maxLength: 500
+        desiredChannel:
+          type: string
+          enum:
+            - CHAT
+            - AUDIO
+    ListeningRequestStatus:
+      type: object
+      additionalProperties: false
+      required: [requestId, status, updatedAt]
+      properties:
+        requestId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+            - CREATED
+            - WAITING
+            - IN_PROGRESS
+            - AWAITING_FEEDBACK
+            - COMPLETED
+            - UNASSIGNED
+            - CANCELLED
+        updatedAt:
+          type: string
+          format: date-time
+          description: UTC timestamp.
+        sessionId:
+          type: string
+          format: uuid
+      description: Maps to the seven RAD SCD1 / DPD State states. A session ID is present only once assigned; terminal
+        unassigned and cancelled outcomes are distinct.
+    MatchingProposal:
+      type: object
+      additionalProperties: false
+      required: [proposalId, requestId, status, createdAt, categoryIds, desiredChannel, expiresAt]
+      properties:
+        proposalId:
+          type: string
+          format: uuid
+        requestId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [PENDING, ACCEPTED, REJECTED, WITHDRAWN]
+        createdAt:
+          type: string
+          format: date-time
+          description: UTC timestamp.
+        categoryIds:
+          type: array
+          items:
+            type: string
+            maxLength: 40
+          minItems: 1
+          uniqueItems: true
+        description:
+          type: string
+          maxLength: 500
+        desiredChannel:
+          type: string
+          enum:
+            - CHAT
+            - AUDIO
+        expiresAt:
+          type: string
+          format: date-time
+    ProposalDecision:
+      type: object
+      additionalProperties: false
+      required: [proposalId, status, sessionId]
+      properties:
+        proposalId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [ACCEPTED]
+        sessionId:
+          type: string
+          format: uuid
+    SessionView:
+      type: object
+      additionalProperties: false
+      required: [sessionId, status, startedAt, peerNickname, requestId, channel]
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [ACTIVE, TERMINATED, INTERRUPTED]
+        startedAt:
+          type: string
+          format: date-time
+          description: UTC timestamp.
+        peerNickname:
+          type: string
+          maxLength: 40
+        callerIsMinor:
+          type: boolean
+          description: Returned only to the assigned Helper; omitted for Caller.
+        requestId:
+          type: string
+          format: uuid
+        channel:
+          type: string
+          enum:
+            - CHAT
+            - AUDIO
+        feedbackRequired:
+          type: boolean
+          description: Returned only to the ordinary Caller; true when mandatory feedback is pending. Omitted for Helper and SAP Caller.
+        escalationStatus:
+          allOf:
+            - $ref: '#/components/schemas/EscalationSummary'
+          description: Only returned to the assigned Helper; omitted for Caller.
+    TurnCredentials:
+      type: object
+      additionalProperties: false
+      required: [iceServers, expiresAt]
+      properties:
+        iceServers:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/TurnIceServer'
+        expiresAt:
+          type: string
+          format: date-time
+          description: UTC expiration time for this participant-scoped credential.
+    TurnIceServer:
+      type: object
+      additionalProperties: false
+      required: [urls, username, credential]
+      properties:
+        urls:
+          type: array
+          items:
+            type: string
+            format: uri
+        username:
+          type: string
+          maxLength: 256
+        credential:
+          type: string
+          format: password
+          description: Secret participant-scoped TURN credential; do not log or persist.
+    FeedbackSubmission:
+      type: object
+      additionalProperties: false
+      required: [rating]
+      properties:
+        rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+        issue:
+          type: string
+          enum:
+            - TECHNICAL_PROBLEM
+            - NON_AGREED_DISCONNECTION
+            - NONE
+    InterruptionReport:
+      type: object
+      additionalProperties: false
+      required: [reason, rating]
+      properties:
+        reason:
+          type: string
+          enum:
+            - NON_AGREED_DISCONNECTION
+            - TECHNICAL_PROBLEM
+        rating:
+          type: integer
+          minimum: 1
+          maximum: 5
+    SupervisorAlert:
+      type: object
+      additionalProperties: false
+      required: [alertId, type, status, createdAt, helperId]
+      properties:
+        alertId:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum: [INTERRUPTION_THRESHOLD, ESCALATION]
+        status:
+          type: string
+          enum: [OPEN, ACKNOWLEDGED, RESOLVED]
+        createdAt:
+          type: string
+          format: date-time
+          description: UTC timestamp.
+        helperId:
+          type: string
+          format: uuid
+        reportSummary:
+          type: object
+          additionalProperties: false
+          required:
+            - nonAgreedInterruptionCount
+          properties:
+            nonAgreedInterruptionCount:
+              type: integer
+              minimum: 0
+    EscalationAcknowledgement:
+      type: object
+      additionalProperties: false
+      required: [escalationId, status]
+      properties:
+        escalationId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [PENDING_ASSIGNMENT]
+    EscalationSummary:
+      type: object
+      additionalProperties: false
+      required: [escalationId, sessionId, status, updatedAt]
+      properties:
+        escalationId:
+          type: string
+          format: uuid
+        sessionId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [PENDING_CONFIRMATION, ACTIVE, HANDOVER_PENDING, HANDOVER_CONFIRMED, RESOLVED, FALLBACK]
+        updatedAt:
+          type: string
+          format: date-time
+          description: UTC timestamp.
+    EscalationResolution:
+      type: object
+      additionalProperties: false
+      required: [outcome]
+      properties:
+        outcome:
+          type: string
+          enum: [INTERNALLY_RESOLVED]
+    HandoverRequest:
+      type: object
+      additionalProperties: false
+      required: [requestedInformation]
+      properties:
+        requestedInformation:
+          type: array
+          minItems: 1
+          uniqueItems: true
+          items:
+            type: string
+            enum: [AGE_CATEGORY, SIMULATED_LOCATION, DISPLAY_NICKNAME]
+        relevantDescription:
+          type: string
+          description: Only strictly necessary observations for the simulated emergency service; never a transcript or
+            unnecessary identity data.
+    HandoverStatus:
+      type: object
+      additionalProperties: false
+      required: [escalationId, operationId, status, updatedAt]
+      properties:
+        escalationId:
+          type: string
+          format: uuid
+        operationId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum: [PENDING, CONFIRMED, ERROR]
+        updatedAt:
+          type: string
+          format: date-time
+          description: UTC timestamp.
+    FallbackReportRequest:
+      type: object
+      additionalProperties: false
+      required: [escalationId, actionsTaken, decisionReasons]
+      properties:
+        escalationId:
+          type: string
+          format: uuid
+        actionsTaken:
+          type: string
+          minLength: 1
+          description: Required nonblank account of actions, without conversation content or unnecessary identity data.
+        decisionReasons:
+          type: string
+          minLength: 1
+          description: Required nonblank justification, without conversation content or unnecessary identity data.
+    FallbackReportReceipt:
+      type: object
+      additionalProperties: false
+      required: [reportId, recordedAt]
+      properties:
+        reportId:
+          type: string
+          format: uuid
+        recordedAt:
+          type: string
+          format: date-time
+          description: UTC timestamp.
+    FallbackReport:
+      type: object
+      additionalProperties: false
+      required: [reportId, recordedAt, escalationId, actionsTaken, decisionReasons, reviewed]
+      properties:
+        reportId:
+          type: string
+          format: uuid
+        recordedAt:
+          type: string
+          format: date-time
+          description: UTC timestamp.
+        escalationId:
+          type: string
+          format: uuid
+        actionsTaken:
+          type: string
+          minLength: 1
+          description: Required nonblank account of actions, without conversation content or unnecessary identity data.
+        decisionReasons:
+          type: string
+          minLength: 1
+          description: Required nonblank justification, without conversation content or unnecessary identity data.
+        reviewed:
+          type: boolean
+    Notification:
+      type: object
+      additionalProperties: false
+      required: [notificationId, type, createdAt]
+      properties:
+        notificationId:
+          type: string
+          format: uuid
+        type:
+          type: string
+          enum:
+            - MATCHING_PROPOSAL
+            - REQUEST_OUTCOME
+            - ESCALATION_REQUEST
+            - SUPERVISOR_ALERT
+            - QUALIFICATION_UPDATE
+        resourceId:
+          type: string
+          maxLength: 128
+          nullable: true
+        createdAt:
+          type: string
+          format: date-time
+          description: UTC timestamp.
+    AccessOutcome:
+      type: object
+      additionalProperties: false
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum:
+            - AUTHENTICATED
+            - PARENTAL_AUTHORIZATION_REQUIRED
+            - REFUSED
+            - CANCELLED
+            - EXPIRED
+        accessChallengeId:
+          type: string
+          format: uuid
+        session:
+          $ref: '#/components/schemas/AccessSession'
+      description: Session is present only after verified admission. A challenge is returned only when parental
+        authorization is required and is bound to the initiating flow. Provider technical failures use an error
+        response.
+    QualificationVerificationOutcome:
+      type: object
+      additionalProperties: false
+      required:
+        - qualificationCode
+        - status
+      properties:
+        qualificationCode:
+          type: string
+        status:
+          type: string
+          enum:
+            - VERIFIED
+            - NOT_VERIFIED
+    FeedbackOutcome:
+      type: object
+      additionalProperties: false
+      required:
+        - requestId
+        - status
+      properties:
+        requestId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+            - COMPLETED
+    FallbackReportListItem:
+      type: object
+      additionalProperties: false
+      required:
+        - reportId
+        - recordedAt
+        - reviewed
+      properties:
+        reportId:
+          type: string
+          format: uuid
+        recordedAt:
+          type: string
+          format: date-time
+        reviewed:
+          type: boolean

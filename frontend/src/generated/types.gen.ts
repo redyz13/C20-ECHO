@@ -8,6 +8,427 @@ export type Health = {
     status: 'UP' | 'DOWN' | 'OUT_OF_SERVICE' | 'UNKNOWN';
 };
 
+export type ErrorResponse = {
+    code: 'INVALID_REQUEST' | 'VALIDATION_ERROR' | 'AUTHENTICATION_REQUIRED' | 'ACCESS_DENIED' | 'RESOURCE_NOT_FOUND' | 'STATE_CONFLICT' | 'RATE_LIMITED' | 'PROVIDER_UNAVAILABLE' | 'INTERNAL_ERROR';
+    /**
+     * Opaque diagnostic correlation identifier; no actor or payload data.
+     */
+    correlationId?: string;
+};
+
+export type AccessInformation = {
+    minimumAge: 14;
+    ageDeclarationRequired: boolean;
+    parentalAuthorizationRequired: boolean;
+    noticeVersion: string;
+};
+
+export type OrdinaryAccessRequest = {
+    declaredAgeCategory: 'UNDER_14' | 'MINOR' | 'ADULT';
+    consentAccepted: true;
+    consentVersion: string;
+    authenticationMethod: 'SPID' | 'CIE';
+};
+
+export type ParentalAuthorizationRequest = {
+    /**
+     * Opaque challenge issued by the access flow.
+     */
+    accessChallengeId: string;
+};
+
+export type AsyncAcknowledgement = {
+    operationId: string;
+    /**
+     * Receipt only; not a completion or authorization result.
+     */
+    status: 'ACCEPTED' | 'PENDING';
+};
+
+export type AccessSession = {
+    sessionId: string;
+    role: 'CALLER' | 'HELPER' | 'SUPERVISOR';
+    authenticated: true;
+    mode: 'ORDINARY' | 'SAP_GUEST';
+    expiresAt: string;
+    ageCategory: 'MINOR' | 'ADULT';
+};
+
+export type GuestAdmissionRequest = {
+    declaredAgeCategory: 'AGE_14_TO_17' | 'UNDER_14' | 'ADULT';
+    parentInvolvementProblematic: boolean;
+    consentAccepted: true;
+    consentVersion: string;
+};
+
+export type GuestAdmissionAcknowledgement = {
+    admissionId: string;
+    status: 'ADMITTED';
+    session: AccessSession;
+};
+
+export type SapAbuseReportRequest = {
+    sessionId: string;
+    category: 'SUSPECTED_MISUSE';
+};
+
+export type Profile = {
+    displayNickname: string;
+    ageCategory: 'MINOR' | 'ADULT';
+    locale: string;
+    readonly givenName: string;
+    readonly familyName: string;
+    readonly birthDate: string;
+};
+
+export type ProfileUpdate = {
+    displayNickname?: string;
+    locale?: string;
+};
+
+export type HelperAvailability = {
+    slots: Array<AvailabilitySlot>;
+    themes: Array<string>;
+    acceptsMinorCallers: boolean;
+};
+
+export type HelperAvailabilityUpdate = {
+    slots: Array<AvailabilitySlot>;
+};
+
+export type AvailabilitySlot = {
+    dayOfWeek: 'MONDAY' | 'TUESDAY' | 'WEDNESDAY' | 'THURSDAY' | 'FRIDAY' | 'SATURDAY' | 'SUNDAY';
+    startTime: string;
+    endTime: string;
+    timeZone: string;
+};
+
+export type HelperPage = {
+    items: Array<HelperProfile>;
+    nextCursor?: string;
+};
+
+export type HelperProfile = {
+    helperId: string;
+    displayNickname: string;
+    themes: Array<string>;
+    acceptsMinorCallers: boolean;
+    readonly givenName: string;
+    readonly familyName: string;
+    qualifications: QualificationList;
+};
+
+export type HelperContact = {
+    helperId: string;
+    /**
+     * Synthetic Helper phone number, if available and authorized; never a Caller phone number.
+     */
+    phoneNumber?: string;
+};
+
+export type Qualification = {
+    code: string;
+    active: boolean;
+    partnerVerified: boolean;
+    acceptsMinorCallers: boolean;
+};
+
+export type QualificationList = {
+    items: Array<Qualification>;
+};
+
+export type QualificationUpdate = {
+    items: Array<QualificationAssignment>;
+};
+
+export type QualificationAssignment = {
+    code: string;
+    active: boolean;
+    acceptsMinorCallers: boolean;
+};
+
+export type QualificationVerificationRequest = {
+    qualificationCode: string;
+};
+
+export type ListeningCategory = {
+    categoryId: string;
+    label: string;
+};
+
+export type ListeningRequestCreate = {
+    categoryIds: Array<string>;
+    description?: string;
+    desiredChannel: 'CHAT' | 'AUDIO';
+};
+
+/**
+ * Maps to the seven RAD SCD1 / DPD State states. A session ID is present only once assigned; terminal unassigned and cancelled outcomes are distinct.
+ */
+export type ListeningRequestStatus = {
+    requestId: string;
+    status: 'CREATED' | 'WAITING' | 'IN_PROGRESS' | 'AWAITING_FEEDBACK' | 'COMPLETED' | 'UNASSIGNED' | 'CANCELLED';
+    /**
+     * UTC timestamp.
+     */
+    updatedAt: string;
+    sessionId?: string;
+};
+
+export type MatchingProposal = {
+    proposalId: string;
+    requestId: string;
+    status: 'PENDING' | 'ACCEPTED' | 'REJECTED' | 'WITHDRAWN';
+    /**
+     * UTC timestamp.
+     */
+    createdAt: string;
+    categoryIds: Array<string>;
+    description?: string;
+    desiredChannel: 'CHAT' | 'AUDIO';
+    expiresAt: string;
+};
+
+export type ProposalDecision = {
+    proposalId: string;
+    status: 'ACCEPTED';
+    sessionId: string;
+};
+
+export type SessionView = {
+    sessionId: string;
+    status: 'ACTIVE' | 'TERMINATED' | 'INTERRUPTED';
+    /**
+     * UTC timestamp.
+     */
+    startedAt: string;
+    peerNickname: string;
+    /**
+     * Returned only to the assigned Helper; omitted for Caller.
+     */
+    callerIsMinor?: boolean;
+    requestId: string;
+    channel: 'CHAT' | 'AUDIO';
+    /**
+     * Returned only to the ordinary Caller; true when mandatory feedback is pending. Omitted for Helper and SAP Caller.
+     */
+    feedbackRequired?: boolean;
+    /**
+     * Only returned to the assigned Helper; omitted for Caller.
+     */
+    escalationStatus?: EscalationSummary;
+};
+
+export type TurnCredentials = {
+    iceServers: Array<TurnIceServer>;
+    /**
+     * UTC expiration time for this participant-scoped credential.
+     */
+    expiresAt: string;
+};
+
+export type TurnIceServer = {
+    urls: Array<string>;
+    username: string;
+    /**
+     * Secret participant-scoped TURN credential; do not log or persist.
+     */
+    credential: string;
+};
+
+export type FeedbackSubmission = {
+    rating: number;
+    issue?: 'TECHNICAL_PROBLEM' | 'NON_AGREED_DISCONNECTION' | 'NONE';
+};
+
+export type InterruptionReport = {
+    reason: 'NON_AGREED_DISCONNECTION' | 'TECHNICAL_PROBLEM';
+    rating: number;
+};
+
+export type SupervisorAlert = {
+    alertId: string;
+    type: 'INTERRUPTION_THRESHOLD' | 'ESCALATION';
+    status: 'OPEN' | 'ACKNOWLEDGED' | 'RESOLVED';
+    /**
+     * UTC timestamp.
+     */
+    createdAt: string;
+    helperId: string;
+    reportSummary?: {
+        nonAgreedInterruptionCount: number;
+    };
+};
+
+export type EscalationAcknowledgement = {
+    escalationId: string;
+    status: 'PENDING_ASSIGNMENT';
+};
+
+export type EscalationSummary = {
+    escalationId: string;
+    sessionId: string;
+    status: 'PENDING_CONFIRMATION' | 'ACTIVE' | 'HANDOVER_PENDING' | 'HANDOVER_CONFIRMED' | 'RESOLVED' | 'FALLBACK';
+    /**
+     * UTC timestamp.
+     */
+    updatedAt: string;
+};
+
+export type EscalationResolution = {
+    outcome: 'INTERNALLY_RESOLVED';
+};
+
+export type HandoverRequest = {
+    requestedInformation: Array<'AGE_CATEGORY' | 'SIMULATED_LOCATION' | 'DISPLAY_NICKNAME'>;
+    /**
+     * Only strictly necessary observations for the simulated emergency service; never a transcript or unnecessary identity data.
+     */
+    relevantDescription?: string;
+};
+
+export type HandoverStatus = {
+    escalationId: string;
+    operationId: string;
+    status: 'PENDING' | 'CONFIRMED' | 'ERROR';
+    /**
+     * UTC timestamp.
+     */
+    updatedAt: string;
+};
+
+export type FallbackReportRequest = {
+    escalationId: string;
+    /**
+     * Required nonblank account of actions, without conversation content or unnecessary identity data.
+     */
+    actionsTaken: string;
+    /**
+     * Required nonblank justification, without conversation content or unnecessary identity data.
+     */
+    decisionReasons: string;
+};
+
+export type FallbackReportReceipt = {
+    reportId: string;
+    /**
+     * UTC timestamp.
+     */
+    recordedAt: string;
+};
+
+export type FallbackReport = {
+    reportId: string;
+    /**
+     * UTC timestamp.
+     */
+    recordedAt: string;
+    escalationId: string;
+    /**
+     * Required nonblank account of actions, without conversation content or unnecessary identity data.
+     */
+    actionsTaken: string;
+    /**
+     * Required nonblank justification, without conversation content or unnecessary identity data.
+     */
+    decisionReasons: string;
+    reviewed: boolean;
+};
+
+export type Notification = {
+    notificationId: string;
+    type: 'MATCHING_PROPOSAL' | 'REQUEST_OUTCOME' | 'ESCALATION_REQUEST' | 'SUPERVISOR_ALERT' | 'QUALIFICATION_UPDATE';
+    resourceId?: string | null;
+    /**
+     * UTC timestamp.
+     */
+    createdAt: string;
+};
+
+/**
+ * Session is present only after verified admission. A challenge is returned only when parental authorization is required and is bound to the initiating flow. Provider technical failures use an error response.
+ */
+export type AccessOutcome = {
+    status: 'AUTHENTICATED' | 'PARENTAL_AUTHORIZATION_REQUIRED' | 'REFUSED' | 'CANCELLED' | 'EXPIRED';
+    accessChallengeId?: string;
+    session?: AccessSession;
+};
+
+export type QualificationVerificationOutcome = {
+    qualificationCode: string;
+    status: 'VERIFIED' | 'NOT_VERIFIED';
+};
+
+export type FeedbackOutcome = {
+    requestId: string;
+    status: 'COMPLETED';
+};
+
+export type FallbackReportListItem = {
+    reportId: string;
+    recordedAt: string;
+    reviewed: boolean;
+};
+
+export type ProfileWritable = {
+    displayNickname: string;
+    ageCategory: 'MINOR' | 'ADULT';
+    locale: string;
+};
+
+export type HelperPageWritable = {
+    items: Array<HelperProfileWritable>;
+    nextCursor?: string;
+};
+
+export type HelperProfileWritable = {
+    helperId: string;
+    displayNickname: string;
+    themes: Array<string>;
+    acceptsMinorCallers: boolean;
+    qualifications: QualificationList;
+};
+
+/**
+ * Opaque Helper resource identifier.
+ */
+export type HelperId = string;
+
+/**
+ * Opaque listening-request identifier.
+ */
+export type RequestId = string;
+
+/**
+ * Opaque proposal identifier.
+ */
+export type ProposalId = string;
+
+/**
+ * Opaque session identifier.
+ */
+export type SessionId = string;
+
+/**
+ * Opaque alert identifier.
+ */
+export type AlertId = string;
+
+/**
+ * Opaque escalation identifier.
+ */
+export type EscalationId = string;
+
+/**
+ * Opaque fallback-report identifier.
+ */
+export type ReportId = string;
+
+/**
+ * Opaque notification identifier.
+ */
+export type NotificationId = string;
+
 export type GetHealthData = {
     body?: never;
     path?: never;
@@ -32,3 +453,1936 @@ export type GetHealthResponses = {
 };
 
 export type GetHealthResponse = GetHealthResponses[keyof GetHealthResponses];
+
+export type GetAccessInformationData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/access/information';
+};
+
+export type GetAccessInformationErrors = {
+    /**
+     * Unexpected failure. Response contains no stack trace or sensitive data.
+     */
+    500: ErrorResponse;
+};
+
+export type GetAccessInformationError = GetAccessInformationErrors[keyof GetAccessInformationErrors];
+
+export type GetAccessInformationResponses = {
+    /**
+     * Access requirements and notice version.
+     */
+    200: AccessInformation;
+};
+
+export type GetAccessInformationResponse = GetAccessInformationResponses[keyof GetAccessInformationResponses];
+
+export type StartOrdinaryAccessData = {
+    body: OrdinaryAccessRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/access/ordinary';
+};
+
+export type StartOrdinaryAccessErrors = {
+    /**
+     * Request structure or parameter is invalid.
+     */
+    400: ErrorResponse;
+    /**
+     * Request rate or simulated operation capacity was exceeded.
+     */
+    429: ErrorResponse;
+    /**
+     * Unexpected failure. Response contains no stack trace or sensitive data.
+     */
+    500: ErrorResponse;
+    /**
+     * External provider failed or timed out; no success is implied.
+     */
+    503: ErrorResponse;
+};
+
+export type StartOrdinaryAccessError = StartOrdinaryAccessErrors[keyof StartOrdinaryAccessErrors];
+
+export type StartOrdinaryAccessResponses = {
+    /**
+     * Access outcome or parental authorization challenge.
+     */
+    200: AccessOutcome;
+};
+
+export type StartOrdinaryAccessResponse = StartOrdinaryAccessResponses[keyof StartOrdinaryAccessResponses];
+
+export type RequestParentalAuthorizationData = {
+    body: ParentalAuthorizationRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/access/parental-authorization';
+};
+
+export type RequestParentalAuthorizationErrors = {
+    /**
+     * Request structure or parameter is invalid.
+     */
+    400: ErrorResponse;
+    /**
+     * Resource is absent or not visible to this actor.
+     */
+    404: ErrorResponse;
+    /**
+     * Operation conflicts with the current resource state.
+     */
+    409: ErrorResponse;
+    /**
+     * Unexpected failure. Response contains no stack trace or sensitive data.
+     */
+    500: ErrorResponse;
+    /**
+     * External provider failed or timed out; no success is implied.
+     */
+    503: ErrorResponse;
+};
+
+export type RequestParentalAuthorizationError = RequestParentalAuthorizationErrors[keyof RequestParentalAuthorizationErrors];
+
+export type RequestParentalAuthorizationResponses = {
+    /**
+     * Verified parental authorization outcome; session only after admission.
+     */
+    200: AccessOutcome;
+};
+
+export type RequestParentalAuthorizationResponse = RequestParentalAuthorizationResponses[keyof RequestParentalAuthorizationResponses];
+
+export type LogoutData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/access/session';
+};
+
+export type LogoutErrors = {
+    /**
+     * Authentication is required or has expired.
+     */
+    401: ErrorResponse;
+    /**
+     * The authenticated actor is not authorized for this resource or operation.
+     */
+    403: ErrorResponse;
+    /**
+     * Unexpected failure. Response contains no stack trace or sensitive data.
+     */
+    500: ErrorResponse;
+};
+
+export type LogoutError = LogoutErrors[keyof LogoutErrors];
+
+export type LogoutResponses = {
+    /**
+     * Session ended or was already ended.
+     */
+    204: void;
+};
+
+export type LogoutResponse = LogoutResponses[keyof LogoutResponses];
+
+export type GetAccessSessionData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/access/session';
+};
+
+export type GetAccessSessionErrors = {
+    /**
+     * Authentication is required or has expired.
+     */
+    401: ErrorResponse;
+    /**
+     * The authenticated actor is not authorized for this resource or operation.
+     */
+    403: ErrorResponse;
+    /**
+     * Resource is absent or not visible to this actor.
+     */
+    404: ErrorResponse;
+    /**
+     * Unexpected failure. Response contains no stack trace or sensitive data.
+     */
+    500: ErrorResponse;
+};
+
+export type GetAccessSessionError = GetAccessSessionErrors[keyof GetAccessSessionErrors];
+
+export type GetAccessSessionResponses = {
+    /**
+     * Current verified session and minimum role data.
+     */
+    200: AccessSession;
+};
+
+export type GetAccessSessionResponse = GetAccessSessionResponses[keyof GetAccessSessionResponses];
+
+export type AdmitGuestData = {
+    body: GuestAdmissionRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/sap/admissions';
+};
+
+export type AdmitGuestErrors = {
+    /**
+     * Request structure or parameter is invalid.
+     */
+    400: ErrorResponse;
+    /**
+     * The authenticated actor is not authorized for this resource or operation.
+     */
+    403: ErrorResponse;
+    /**
+     * Operation conflicts with the current resource state.
+     */
+    409: ErrorResponse;
+    /**
+     * Request rate or simulated operation capacity was exceeded.
+     */
+    429: ErrorResponse;
+    /**
+     * Unexpected failure. Response contains no stack trace or sensitive data.
+     */
+    500: ErrorResponse;
+};
+
+export type AdmitGuestError = AdmitGuestErrors[keyof AdmitGuestErrors];
+
+export type AdmitGuestResponses = {
+    /**
+     * Guest admission completed and usage recorded.
+     */
+    201: GuestAdmissionAcknowledgement;
+};
+
+export type AdmitGuestResponse = AdmitGuestResponses[keyof AdmitGuestResponses];
+
+export type ReportSapAbuseData = {
+    body: SapAbuseReportRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/sap/abuse-reports';
+};
+
+export type ReportSapAbuseErrors = {
+    /**
+     * Request structure or parameter is invalid.
+     */
+    400: ErrorResponse;
+    /**
+     * Authentication is required or has expired.
+     */
+    401: ErrorResponse;
+    /**
+     * The authenticated actor is not authorized for this resource or operation.
+     */
+    403: ErrorResponse;
+    /**
+     * Resource is absent or not visible to this actor.
+     */
+    404: ErrorResponse;
+    /**
+     * Operation conflicts with the current resource state.
+     */
+    409: ErrorResponse;
+    /**
+     * Unexpected failure. Response contains no stack trace or sensitive data.
+     */
+    500: ErrorResponse;
+};
+
+export type ReportSapAbuseError = ReportSapAbuseErrors[keyof ReportSapAbuseErrors];
+
+export type ReportSapAbuseResponses = {
+    /**
+     * Report accepted for processing.
+     */
+    202: AsyncAcknowledgement;
+};
+
+export type ReportSapAbuseResponse = ReportSapAbuseResponses[keyof ReportSapAbuseResponses];
+
+export type DeleteMyProfileData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/profiles/me';
+};
+
+export type DeleteMyProfileErrors = {
+    /**
+     * Authentication is required or has expired.
+     */
+    401: ErrorResponse;
+    /**
+     * The authenticated actor is not authorized for this resource or operation.
+     */
+    403: ErrorResponse;
+    /**
+     * Operation conflicts with the current resource state.
+     */
+    409: ErrorResponse;
+    /**
+     * Unexpected failure. Response contains no stack trace or sensitive data.
+     */
+    500: ErrorResponse;
+};
+
+export type DeleteMyProfileError = DeleteMyProfileErrors[keyof DeleteMyProfileErrors];
+
+export type DeleteMyProfileResponses = {
+    /**
+     * Deletion request accepted, not completed.
+     */
+    202: AsyncAcknowledgement;
+};
+
+export type DeleteMyProfileResponse = DeleteMyProfileResponses[keyof DeleteMyProfileResponses];
+
+export type GetMyProfileData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/profiles/me';
+};
+
+export type GetMyProfileErrors = {
+    /**
+     * Authentication is required or has expired.
+     */
+    401: ErrorResponse;
+    /**
+     * The authenticated actor is not authorized for this resource or operation.
+     */
+    403: ErrorResponse;
+    /**
+     * Resource is absent or not visible to this actor.
+     */
+    404: ErrorResponse;
+    /**
+     * Unexpected failure. Response contains no stack trace or sensitive data.
+     */
+    500: ErrorResponse;
+};
+
+export type GetMyProfileError = GetMyProfileErrors[keyof GetMyProfileErrors];
+
+export type GetMyProfileResponses = {
+    /**
+     * Minimum profile data for the actor's own screen.
+     */
+    200: Profile;
+};
+
+export type GetMyProfileResponse = GetMyProfileResponses[keyof GetMyProfileResponses];
+
+export type UpdateMyProfileData = {
+    body: ProfileUpdate;
+    path?: never;
+    query?: never;
+    url: '/api/v1/profiles/me';
+};
+
+export type UpdateMyProfileErrors = {
+    /**
+     * Request structure or parameter is invalid.
+     */
+    400: ErrorResponse;
+    /**
+     * Authentication is required or has expired.
+     */
+    401: ErrorResponse;
+    /**
+     * The authenticated actor is not authorized for this resource or operation.
+     */
+    403: ErrorResponse;
+    /**
+     * Resource is absent or not visible to this actor.
+     */
+    404: ErrorResponse;
+    /**
+     * A semantically invalid request was rejected.
+     */
+    422: ErrorResponse;
+    /**
+     * Unexpected failure. Response contains no stack trace or sensitive data.
+     */
+    500: ErrorResponse;
+};
+
+export type UpdateMyProfileError = UpdateMyProfileErrors[keyof UpdateMyProfileErrors];
+
+export type UpdateMyProfileResponses = {
+    /**
+     * Updated minimum profile.
+     */
+    200: Profile;
+};
+
+export type UpdateMyProfileResponse = UpdateMyProfileResponses[keyof UpdateMyProfileResponses];
+
+export type GetMyAvailabilityData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/helpers/me/availability';
+};
+
+export type GetMyAvailabilityErrors = {
+    /**
+     * Authentication is required or has expired.
+     */
+    401: ErrorResponse;
+    /**
+     * The authenticated actor is not authorized for this resource or operation.
+     */
+    403: ErrorResponse;
+    /**
+     * Resource is absent or not visible to this actor.
+     */
+    404: ErrorResponse;
+    /**
+     * Unexpected failure. Response contains no stack trace or sensitive data.
+     */
+    500: ErrorResponse;
+};
+
+export type GetMyAvailabilityError = GetMyAvailabilityErrors[keyof GetMyAvailabilityErrors];
+
+export type GetMyAvailabilityResponses = {
+    /**
+     * Helper availability and thematic eligibility.
+     */
+    200: HelperAvailability;
+};
+
+export type GetMyAvailabilityResponse = GetMyAvailabilityResponses[keyof GetMyAvailabilityResponses];
+
+export type UpdateMyAvailabilityData = {
+    body: HelperAvailabilityUpdate;
+    path?: never;
+    query?: never;
+    url: '/api/v1/helpers/me/availability';
+};
+
+export type UpdateMyAvailabilityErrors = {
+    /**
+     * Request structure or parameter is invalid.
+     */
+    400: ErrorResponse;
+    /**
+     * Authentication is required or has expired.
+     */
+    401: ErrorResponse;
+    /**
+     * The authenticated actor is not authorized for this resource or operation.
+     */
+    403: ErrorResponse;
+    /**
+     * A semantically invalid request was rejected.
+     */
+    422: ErrorResponse;
+    /**
+     * Unexpected failure. Response contains no stack trace or sensitive data.
+     */
+    500: ErrorResponse;
+};
+
+export type UpdateMyAvailabilityError = UpdateMyAvailabilityErrors[keyof UpdateMyAvailabilityErrors];
+
+export type UpdateMyAvailabilityResponses = {
+    /**
+     * Updated availability.
+     */
+    200: HelperAvailability;
+};
+
+export type UpdateMyAvailabilityResponse = UpdateMyAvailabilityResponses[keyof UpdateMyAvailabilityResponses];
+
+export type ListEligibleHelpersData = {
+    body?: never;
+    path?: never;
+    query?: {
+        theme?: string;
+        acceptsMinorCallers?: boolean;
+        /**
+         * Opaque pagination cursor.
+         */
+        cursor?: string;
+    };
+    url: '/api/v1/helpers';
+};
+
+export type ListEligibleHelpersErrors = {
+    /**
+     * Request structure or parameter is invalid.
+     */
+    400: ErrorResponse;
+    /**
+     * Authentication is required or has expired.
+     */
+    401: ErrorResponse;
+    /**
+     * The authenticated actor is not authorized for this resource or operation.
+     */
+    403: ErrorResponse;
+    /**
+     * Unexpected failure. Response contains no stack trace or sensitive data.
+     */
+    500: ErrorResponse;
+};
+
+export type ListEligibleHelpersError = ListEligibleHelpersErrors[keyof ListEligibleHelpersErrors];
+
+export type ListEligibleHelpersResponses = {
+    /**
+     * Registered Helper profiles for authorized management.
+     */
+    200: HelperPage;
+};
+
+export type ListEligibleHelpersResponse = ListEligibleHelpersResponses[keyof ListEligibleHelpersResponses];
+
+export type GetHelperData = {
+    body?: never;
+    path: {
+        /**
+         * Opaque Helper resource identifier.
+         */
+        helperId: string;
+    };
+    query?: never;
+    url: '/api/v1/helpers/{helperId}';
+};
+
+export type GetHelperErrors = {
+    /**
+     * Authentication is required or has expired.
+     */
+    401: ErrorResponse;
+    /**
+     * The authenticated actor is not authorized for this resource or operation.
+     */
+    403: ErrorResponse;
+    /**
+     * Resource is absent or not visible to this actor.
+     */
+    404: ErrorResponse;
+    /**
+     * Unexpected failure. Response contains no stack trace or sensitive data.
+     */
+    500: ErrorResponse;
+};
+
+export type GetHelperError = GetHelperErrors[keyof GetHelperErrors];
+
+export type GetHelperResponses = {
+    /**
+     * Minimum Helper profile.
+     */
+    200: HelperProfile;
+};
+
+export type GetHelperResponse = GetHelperResponses[keyof GetHelperResponses];
+
+export type GetHelperContactData = {
+    body?: never;
+    path: {
+        /**
+         * Opaque Helper resource identifier.
+         */
+        helperId: string;
+    };
+    query?: never;
+    url: '/api/v1/helpers/{helperId}/contact';
+};
+
+export type GetHelperContactErrors = {
+    /**
+     * Authentication is required or has expired.
+     */
+    401: ErrorResponse;
+    /**
+     * The authenticated actor is not authorized for this resource or operation.
+     */
+    403: ErrorResponse;
+    /**
+     * Resource is absent or not visible to this actor.
+     */
+    404: ErrorResponse;
+    /**
+     * Unexpected failure. Response contains no stack trace or sensitive data.
+     */
+    500: ErrorResponse;
+};
+
+export type GetHelperContactError = GetHelperContactErrors[keyof GetHelperContactErrors];
+
+export type GetHelperContactResponses = {
+    /**
+     * Minimum authorized contact field, if available.
+     */
+    200: HelperContact;
+};
+
+export type GetHelperContactResponse = GetHelperContactResponses[keyof GetHelperContactResponses];
+
+export type GetHelperQualificationsData = {
+    body?: never;
+    path: {
+        /**
+         * Opaque Helper resource identifier.
+         */
+        helperId: string;
+    };
+    query?: never;
+    url: '/api/v1/helpers/{helperId}/qualifications';
+};
+
+export type GetHelperQualificationsErrors = {
+    /**
+     * Authentication is required or has expired.
+     */
+    401: ErrorResponse;
+    /**
+     * The authenticated actor is not authorized for this resource or operation.
+     */
+    403: ErrorResponse;
+    /**
+     * Resource is absent or not visible to this actor.
+     */
+    404: ErrorResponse;
+    /**
+     * Unexpected failure. Response contains no stack trace or sensitive data.
+     */
+    500: ErrorResponse;
+};
+
+export type GetHelperQualificationsError = GetHelperQualificationsErrors[keyof GetHelperQualificationsErrors];
+
+export type GetHelperQualificationsResponses = {
+    /**
+     * Qualification codes and verification status.
+     */
+    200: QualificationList;
+};
+
+export type GetHelperQualificationsResponse = GetHelperQualificationsResponses[keyof GetHelperQualificationsResponses];
+
+export type UpdateHelperQualificationsData = {
+    body: QualificationUpdate;
+    path: {
+        /**
+         * Opaque Helper resource identifier.
+         */
+        helperId: string;
+    };
+    query?: never;
+    url: '/api/v1/helpers/{helperId}/qualifications';
+};
+
+export type UpdateHelperQualificationsErrors = {
+    /**
+     * Request structure or parameter is invalid.
+     */
+    400: ErrorResponse;
+    /**
+     * Authentication is required or has expired.
+     */
+    401: ErrorResponse;
+    /**
+     * The authenticated actor is not authorized for this resource or operation.
+     */
+    403: ErrorResponse;
+    /**
+     * Resource is absent or not visible to this actor.
+     */
+    404: ErrorResponse;
+    /**
+     * Operation conflicts with the current resource state.
+     */
+    409: ErrorResponse;
+    /**
+     * A semantically invalid request was rejected.
+     */
+    422: ErrorResponse;
+    /**
+     * Unexpected failure. Response contains no stack trace or sensitive data.
+     */
+    500: ErrorResponse;
+};
+
+export type UpdateHelperQualificationsError = UpdateHelperQualificationsErrors[keyof UpdateHelperQualificationsErrors];
+
+export type UpdateHelperQualificationsResponses = {
+    /**
+     * Updated qualifications.
+     */
+    200: QualificationList;
+};
+
+export type UpdateHelperQualificationsResponse = UpdateHelperQualificationsResponses[keyof UpdateHelperQualificationsResponses];
+
+export type VerifyHelperQualificationData = {
+    body: QualificationVerificationRequest;
+    path: {
+        /**
+         * Opaque Helper resource identifier.
+         */
+        helperId: string;
+    };
+    query?: never;
+    url: '/api/v1/helpers/{helperId}/qualifications/verification';
+};
+
+export type VerifyHelperQualificationErrors = {
+    /**
+     * Request structure or parameter is invalid.
+     */
+    400: ErrorResponse;
+    /**
+     * Authentication is required or has expired.
+     */
+    401: ErrorResponse;
+    /**
+     * The authenticated actor is not authorized for this resource or operation.
+     */
+    403: ErrorResponse;
+    /**
+     * Resource is absent or not visible to this actor.
+     */
+    404: ErrorResponse;
+    /**
+     * Unexpected failure. Response contains no stack trace or sensitive data.
+     */
+    500: ErrorResponse;
+    /**
+     * External provider failed or timed out; no success is implied.
+     */
+    503: ErrorResponse;
+};
+
+export type VerifyHelperQualificationError = VerifyHelperQualificationErrors[keyof VerifyHelperQualificationErrors];
+
+export type VerifyHelperQualificationResponses = {
+    /**
+     * Completed partner verification; technical failures return an error.
+     */
+    200: QualificationVerificationOutcome;
+};
+
+export type VerifyHelperQualificationResponse = VerifyHelperQualificationResponses[keyof VerifyHelperQualificationResponses];
+
+export type ListListeningCategoriesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/listening/categories';
+};
+
+export type ListListeningCategoriesErrors = {
+    /**
+     * Authentication is required or has expired.
+     */
+    401: ErrorResponse;
+    /**
+     * The authenticated actor is not authorized for this resource or operation.
+     */
+    403: ErrorResponse;
+    /**
+     * Unexpected failure. Response contains no stack trace or sensitive data.
+     */
+    500: ErrorResponse;
+};
+
+export type ListListeningCategoriesError = ListListeningCategoriesErrors[keyof ListListeningCategoriesErrors];
+
+export type ListListeningCategoriesResponses = {
+    /**
+     * Current category identifiers and display labels.
+     */
+    200: Array<ListeningCategory>;
+};
+
+export type ListListeningCategoriesResponse = ListListeningCategoriesResponses[keyof ListListeningCategoriesResponses];
+
+export type CreateListeningRequestData = {
+    body: ListeningRequestCreate;
+    path?: never;
+    query?: never;
+    url: '/api/v1/listening/requests';
+};
+
+export type CreateListeningRequestErrors = {
+    /**
+     * Request structure or parameter is invalid.
+     */
+    400: ErrorResponse;
+    /**
+     * Authentication is required or has expired.
+     */
+    401: ErrorResponse;
+    /**
+     * The authenticated actor is not authorized for this resource or operation.
+     */
+    403: ErrorResponse;
+    /**
+     * Operation conflicts with the current resource state.
+     */
+    409: ErrorResponse;
+    /**
+     * A semantically invalid request was rejected.
+     */
+    422: ErrorResponse;
+    /**
+     * Unexpected failure. Response contains no stack trace or sensitive data.
+     */
+    500: ErrorResponse;
+};
+
+export type CreateListeningRequestError = CreateListeningRequestErrors[keyof CreateListeningRequestErrors];
+
+export type CreateListeningRequestResponses = {
+    /**
+     * Request created.
+     */
+    201: ListeningRequestStatus;
+};
+
+export type CreateListeningRequestResponse = CreateListeningRequestResponses[keyof CreateListeningRequestResponses];
+
+export type CancelListeningRequestData = {
+    body?: never;
+    path: {
+        /**
+         * Opaque listening-request identifier.
+         */
+        requestId: string;
+    };
+    query?: never;
+    url: '/api/v1/listening/requests/{requestId}';
+};
+
+export type CancelListeningRequestErrors = {
+    /**
+     * Authentication is required or has expired.
+     */
+    401: ErrorResponse;
+    /**
+     * The authenticated actor is not authorized for this resource or operation.
+     */
+    403: ErrorResponse;
+    /**
+     * Resource is absent or not visible to this actor.
+     */
+    404: ErrorResponse;
+    /**
+     * Operation conflicts with the current resource state.
+     */
+    409: ErrorResponse;
+    /**
+     * Unexpected failure. Response contains no stack trace or sensitive data.
+     */
+    500: ErrorResponse;
+};
+
+export type CancelListeningRequestError = CancelListeningRequestErrors[keyof CancelListeningRequestErrors];
+
+export type CancelListeningRequestResponses = {
+    /**
+     * Request cancelled, or an exact retry of a previously successful cancellation.
+     */
+    204: void;
+};
+
+export type CancelListeningRequestResponse = CancelListeningRequestResponses[keyof CancelListeningRequestResponses];
+
+export type GetListeningRequestData = {
+    body?: never;
+    path: {
+        /**
+         * Opaque listening-request identifier.
+         */
+        requestId: string;
+    };
+    query?: never;
+    url: '/api/v1/listening/requests/{requestId}';
+};
+
+export type GetListeningRequestErrors = {
+    /**
+     * Authentication is required or has expired.
+     */
+    401: ErrorResponse;
+    /**
+     * The authenticated actor is not authorized for this resource or operation.
+     */
+    403: ErrorResponse;
+    /**
+     * Resource is absent or not visible to this actor.
+     */
+    404: ErrorResponse;
+    /**
+     * Unexpected failure. Response contains no stack trace or sensitive data.
+     */
+    500: ErrorResponse;
+};
+
+export type GetListeningRequestError = GetListeningRequestErrors[keyof GetListeningRequestErrors];
+
+export type GetListeningRequestResponses = {
+    /**
+     * Request status only; no session content.
+     */
+    200: ListeningRequestStatus;
+};
+
+export type GetListeningRequestResponse = GetListeningRequestResponses[keyof GetListeningRequestResponses];
+
+export type ListMyProposalsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/matching/proposals';
+};
+
+export type ListMyProposalsErrors = {
+    /**
+     * Authentication is required or has expired.
+     */
+    401: ErrorResponse;
+    /**
+     * The authenticated actor is not authorized for this resource or operation.
+     */
+    403: ErrorResponse;
+    /**
+     * Unexpected failure. Response contains no stack trace or sensitive data.
+     */
+    500: ErrorResponse;
+};
+
+export type ListMyProposalsError = ListMyProposalsErrors[keyof ListMyProposalsErrors];
+
+export type ListMyProposalsResponses = {
+    /**
+     * Current proposals and status.
+     */
+    200: Array<MatchingProposal>;
+};
+
+export type ListMyProposalsResponse = ListMyProposalsResponses[keyof ListMyProposalsResponses];
+
+export type AcceptMatchingProposalData = {
+    body?: never;
+    path: {
+        /**
+         * Opaque proposal identifier.
+         */
+        proposalId: string;
+    };
+    query?: never;
+    url: '/api/v1/matching/proposals/{proposalId}/acceptance';
+};
+
+export type AcceptMatchingProposalErrors = {
+    /**
+     * Authentication is required or has expired.
+     */
+    401: ErrorResponse;
+    /**
+     * The authenticated actor is not authorized for this resource or operation.
+     */
+    403: ErrorResponse;
+    /**
+     * Resource is absent or not visible to this actor.
+     */
+    404: ErrorResponse;
+    /**
+     * Operation conflicts with the current resource state.
+     */
+    409: ErrorResponse;
+    /**
+     * Unexpected failure. Response contains no stack trace or sensitive data.
+     */
+    500: ErrorResponse;
+};
+
+export type AcceptMatchingProposalError = AcceptMatchingProposalErrors[keyof AcceptMatchingProposalErrors];
+
+export type AcceptMatchingProposalResponses = {
+    /**
+     * Current accepted proposal state.
+     */
+    200: ProposalDecision;
+};
+
+export type AcceptMatchingProposalResponse = AcceptMatchingProposalResponses[keyof AcceptMatchingProposalResponses];
+
+export type RejectMatchingProposalData = {
+    body?: never;
+    path: {
+        /**
+         * Opaque proposal identifier.
+         */
+        proposalId: string;
+    };
+    query?: never;
+    url: '/api/v1/matching/proposals/{proposalId}/rejection';
+};
+
+export type RejectMatchingProposalErrors = {
+    /**
+     * Authentication is required or has expired.
+     */
+    401: ErrorResponse;
+    /**
+     * The authenticated actor is not authorized for this resource or operation.
+     */
+    403: ErrorResponse;
+    /**
+     * Resource is absent or not visible to this actor.
+     */
+    404: ErrorResponse;
+    /**
+     * Operation conflicts with the current resource state.
+     */
+    409: ErrorResponse;
+    /**
+     * Unexpected failure. Response contains no stack trace or sensitive data.
+     */
+    500: ErrorResponse;
+};
+
+export type RejectMatchingProposalError = RejectMatchingProposalErrors[keyof RejectMatchingProposalErrors];
+
+export type RejectMatchingProposalResponses = {
+    /**
+     * Proposal rejected, or an exact retry of a previously successful rejection.
+     */
+    204: void;
+};
+
+export type RejectMatchingProposalResponse = RejectMatchingProposalResponses[keyof RejectMatchingProposalResponses];
+
+export type TerminateSessionData = {
+    body?: never;
+    path: {
+        /**
+         * Opaque session identifier.
+         */
+        sessionId: string;
+    };
+    query?: never;
+    url: '/api/v1/sessions/{sessionId}';
+};
+
+export type TerminateSessionErrors = {
+    /**
+     * Authentication is required or has expired.
+     */
+    401: ErrorResponse;
+    /**
+     * The authenticated actor is not authorized for this resource or operation.
+     */
+    403: ErrorResponse;
+    /**
+     * Resource is absent or not visible to this actor.
+     */
+    404: ErrorResponse;
+    /**
+     * Operation conflicts with the current resource state.
+     */
+    409: ErrorResponse;
+    /**
+     * Unexpected failure. Response contains no stack trace or sensitive data.
+     */
+    500: ErrorResponse;
+};
+
+export type TerminateSessionError = TerminateSessionErrors[keyof TerminateSessionErrors];
+
+export type TerminateSessionResponses = {
+    /**
+     * Session terminated, or an exact retry of a previously successful termination.
+     */
+    204: void;
+};
+
+export type TerminateSessionResponse = TerminateSessionResponses[keyof TerminateSessionResponses];
+
+export type GetSessionData = {
+    body?: never;
+    path: {
+        /**
+         * Opaque session identifier.
+         */
+        sessionId: string;
+    };
+    query?: never;
+    url: '/api/v1/sessions/{sessionId}';
+};
+
+export type GetSessionErrors = {
+    /**
+     * Authentication is required or has expired.
+     */
+    401: ErrorResponse;
+    /**
+     * The authenticated actor is not authorized for this resource or operation.
+     */
+    403: ErrorResponse;
+    /**
+     * Resource is absent or not visible to this actor.
+     */
+    404: ErrorResponse;
+    /**
+     * Unexpected failure. Response contains no stack trace or sensitive data.
+     */
+    500: ErrorResponse;
+};
+
+export type GetSessionError = GetSessionErrors[keyof GetSessionErrors];
+
+export type GetSessionResponses = {
+    /**
+     * Participant-scoped session metadata.
+     */
+    200: SessionView;
+};
+
+export type GetSessionResponse = GetSessionResponses[keyof GetSessionResponses];
+
+export type IssueTurnCredentialsData = {
+    body?: never;
+    path: {
+        /**
+         * Opaque session identifier.
+         */
+        sessionId: string;
+    };
+    query?: never;
+    url: '/api/v1/sessions/{sessionId}/turn-credentials';
+};
+
+export type IssueTurnCredentialsErrors = {
+    /**
+     * Authentication is required or has expired.
+     */
+    401: ErrorResponse;
+    /**
+     * The authenticated actor is not authorized for this resource or operation.
+     */
+    403: ErrorResponse;
+    /**
+     * Resource is absent or not visible to this actor.
+     */
+    404: ErrorResponse;
+    /**
+     * Unexpected failure. Response contains no stack trace or sensitive data.
+     */
+    500: ErrorResponse;
+};
+
+export type IssueTurnCredentialsError = IssueTurnCredentialsErrors[keyof IssueTurnCredentialsErrors];
+
+export type IssueTurnCredentialsResponses = {
+    /**
+     * Short-lived credentials for the authenticated participant.
+     */
+    201: TurnCredentials;
+};
+
+export type IssueTurnCredentialsResponse = IssueTurnCredentialsResponses[keyof IssueTurnCredentialsResponses];
+
+export type SubmitSessionFeedbackData = {
+    body: FeedbackSubmission;
+    path: {
+        /**
+         * Opaque session identifier.
+         */
+        sessionId: string;
+    };
+    query?: never;
+    url: '/api/v1/sessions/{sessionId}/feedback';
+};
+
+export type SubmitSessionFeedbackErrors = {
+    /**
+     * Request structure or parameter is invalid.
+     */
+    400: ErrorResponse;
+    /**
+     * Authentication is required or has expired.
+     */
+    401: ErrorResponse;
+    /**
+     * The authenticated actor is not authorized for this resource or operation.
+     */
+    403: ErrorResponse;
+    /**
+     * Resource is absent or not visible to this actor.
+     */
+    404: ErrorResponse;
+    /**
+     * Operation conflicts with the current resource state.
+     */
+    409: ErrorResponse;
+    /**
+     * A semantically invalid request was rejected.
+     */
+    422: ErrorResponse;
+    /**
+     * Unexpected failure. Response contains no stack trace or sensitive data.
+     */
+    500: ErrorResponse;
+};
+
+export type SubmitSessionFeedbackError = SubmitSessionFeedbackErrors[keyof SubmitSessionFeedbackErrors];
+
+export type SubmitSessionFeedbackResponses = {
+    /**
+     * Feedback and any report recorded; request completed.
+     */
+    200: FeedbackOutcome;
+};
+
+export type SubmitSessionFeedbackResponse = SubmitSessionFeedbackResponses[keyof SubmitSessionFeedbackResponses];
+
+export type ReportSessionInterruptionData = {
+    body: InterruptionReport;
+    path: {
+        /**
+         * Opaque session identifier.
+         */
+        sessionId: string;
+    };
+    query?: never;
+    url: '/api/v1/sessions/{sessionId}/interruption-reports';
+};
+
+export type ReportSessionInterruptionErrors = {
+    /**
+     * Request structure or parameter is invalid.
+     */
+    400: ErrorResponse;
+    /**
+     * Authentication is required or has expired.
+     */
+    401: ErrorResponse;
+    /**
+     * The authenticated actor is not authorized for this resource or operation.
+     */
+    403: ErrorResponse;
+    /**
+     * Resource is absent or not visible to this actor.
+     */
+    404: ErrorResponse;
+    /**
+     * Operation conflicts with the current resource state.
+     */
+    409: ErrorResponse;
+    /**
+     * Unexpected failure. Response contains no stack trace or sensitive data.
+     */
+    500: ErrorResponse;
+};
+
+export type ReportSessionInterruptionError = ReportSessionInterruptionErrors[keyof ReportSessionInterruptionErrors];
+
+export type ReportSessionInterruptionResponses = {
+    /**
+     * Feedback and interruption report recorded; request completed.
+     */
+    200: FeedbackOutcome;
+};
+
+export type ReportSessionInterruptionResponse = ReportSessionInterruptionResponses[keyof ReportSessionInterruptionResponses];
+
+export type ListSupervisorAlertsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/supervisor/alerts';
+};
+
+export type ListSupervisorAlertsErrors = {
+    /**
+     * Authentication is required or has expired.
+     */
+    401: ErrorResponse;
+    /**
+     * The authenticated actor is not authorized for this resource or operation.
+     */
+    403: ErrorResponse;
+    /**
+     * Unexpected failure. Response contains no stack trace or sensitive data.
+     */
+    500: ErrorResponse;
+};
+
+export type ListSupervisorAlertsError = ListSupervisorAlertsErrors[keyof ListSupervisorAlertsErrors];
+
+export type ListSupervisorAlertsResponses = {
+    /**
+     * Alert metadata and current handling status.
+     */
+    200: Array<SupervisorAlert>;
+};
+
+export type ListSupervisorAlertsResponse = ListSupervisorAlertsResponses[keyof ListSupervisorAlertsResponses];
+
+export type AcknowledgeSupervisorAlertData = {
+    body?: never;
+    path: {
+        /**
+         * Opaque alert identifier.
+         */
+        alertId: string;
+    };
+    query?: never;
+    url: '/api/v1/supervisor/alerts/{alertId}/acknowledgement';
+};
+
+export type AcknowledgeSupervisorAlertErrors = {
+    /**
+     * Authentication is required or has expired.
+     */
+    401: ErrorResponse;
+    /**
+     * The authenticated actor is not authorized for this resource or operation.
+     */
+    403: ErrorResponse;
+    /**
+     * Resource is absent or not visible to this actor.
+     */
+    404: ErrorResponse;
+    /**
+     * Operation conflicts with the current resource state.
+     */
+    409: ErrorResponse;
+    /**
+     * Unexpected failure. Response contains no stack trace or sensitive data.
+     */
+    500: ErrorResponse;
+};
+
+export type AcknowledgeSupervisorAlertError = AcknowledgeSupervisorAlertErrors[keyof AcknowledgeSupervisorAlertErrors];
+
+export type AcknowledgeSupervisorAlertResponses = {
+    /**
+     * Alert acknowledged or already acknowledged.
+     */
+    204: void;
+};
+
+export type AcknowledgeSupervisorAlertResponse = AcknowledgeSupervisorAlertResponses[keyof AcknowledgeSupervisorAlertResponses];
+
+export type ActivateEscalationData = {
+    body?: never;
+    path: {
+        /**
+         * Opaque session identifier.
+         */
+        sessionId: string;
+    };
+    query?: never;
+    url: '/api/v1/sessions/{sessionId}/escalations';
+};
+
+export type ActivateEscalationErrors = {
+    /**
+     * Authentication is required or has expired.
+     */
+    401: ErrorResponse;
+    /**
+     * The authenticated actor is not authorized for this resource or operation.
+     */
+    403: ErrorResponse;
+    /**
+     * Resource is absent or not visible to this actor.
+     */
+    404: ErrorResponse;
+    /**
+     * Operation conflicts with the current resource state.
+     */
+    409: ErrorResponse;
+    /**
+     * Unexpected failure. Response contains no stack trace or sensitive data.
+     */
+    500: ErrorResponse;
+};
+
+export type ActivateEscalationError = ActivateEscalationErrors[keyof ActivateEscalationErrors];
+
+export type ActivateEscalationResponses = {
+    /**
+     * Escalation activation accepted, not assigned or completed.
+     */
+    202: EscalationAcknowledgement;
+};
+
+export type ActivateEscalationResponse = ActivateEscalationResponses[keyof ActivateEscalationResponses];
+
+export type ListMyEscalationAssignmentsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/escalations/assignments/me';
+};
+
+export type ListMyEscalationAssignmentsErrors = {
+    /**
+     * Authentication is required or has expired.
+     */
+    401: ErrorResponse;
+    /**
+     * The authenticated actor is not authorized for this resource or operation.
+     */
+    403: ErrorResponse;
+    /**
+     * Unexpected failure. Response contains no stack trace or sensitive data.
+     */
+    500: ErrorResponse;
+};
+
+export type ListMyEscalationAssignmentsError = ListMyEscalationAssignmentsErrors[keyof ListMyEscalationAssignmentsErrors];
+
+export type ListMyEscalationAssignmentsResponses = {
+    /**
+     * Assigned escalation metadata.
+     */
+    200: Array<EscalationSummary>;
+};
+
+export type ListMyEscalationAssignmentsResponse = ListMyEscalationAssignmentsResponses[keyof ListMyEscalationAssignmentsResponses];
+
+export type ConfirmEscalationAssignmentData = {
+    body?: never;
+    path: {
+        /**
+         * Opaque escalation identifier.
+         */
+        escalationId: string;
+    };
+    query?: never;
+    url: '/api/v1/escalations/{escalationId}/confirmation';
+};
+
+export type ConfirmEscalationAssignmentErrors = {
+    /**
+     * Authentication is required or has expired.
+     */
+    401: ErrorResponse;
+    /**
+     * The authenticated actor is not authorized for this resource or operation.
+     */
+    403: ErrorResponse;
+    /**
+     * Resource is absent or not visible to this actor.
+     */
+    404: ErrorResponse;
+    /**
+     * Operation conflicts with the current resource state.
+     */
+    409: ErrorResponse;
+    /**
+     * Unexpected failure. Response contains no stack trace or sensitive data.
+     */
+    500: ErrorResponse;
+};
+
+export type ConfirmEscalationAssignmentError = ConfirmEscalationAssignmentErrors[keyof ConfirmEscalationAssignmentErrors];
+
+export type ConfirmEscalationAssignmentResponses = {
+    /**
+     * Current assignment state.
+     */
+    200: EscalationSummary;
+};
+
+export type ConfirmEscalationAssignmentResponse = ConfirmEscalationAssignmentResponses[keyof ConfirmEscalationAssignmentResponses];
+
+export type ResolveEscalationInternallyData = {
+    body: EscalationResolution;
+    path: {
+        /**
+         * Opaque escalation identifier.
+         */
+        escalationId: string;
+    };
+    query?: never;
+    url: '/api/v1/escalations/{escalationId}/resolution';
+};
+
+export type ResolveEscalationInternallyErrors = {
+    /**
+     * Request structure or parameter is invalid.
+     */
+    400: ErrorResponse;
+    /**
+     * Authentication is required or has expired.
+     */
+    401: ErrorResponse;
+    /**
+     * The authenticated actor is not authorized for this resource or operation.
+     */
+    403: ErrorResponse;
+    /**
+     * Resource is absent or not visible to this actor.
+     */
+    404: ErrorResponse;
+    /**
+     * Operation conflicts with the current resource state.
+     */
+    409: ErrorResponse;
+    /**
+     * A semantically invalid request was rejected.
+     */
+    422: ErrorResponse;
+    /**
+     * Unexpected failure. Response contains no stack trace or sensitive data.
+     */
+    500: ErrorResponse;
+};
+
+export type ResolveEscalationInternallyError = ResolveEscalationInternallyErrors[keyof ResolveEscalationInternallyErrors];
+
+export type ResolveEscalationInternallyResponses = {
+    /**
+     * Current terminal escalation state.
+     */
+    200: EscalationSummary;
+};
+
+export type ResolveEscalationInternallyResponse = ResolveEscalationInternallyResponses[keyof ResolveEscalationInternallyResponses];
+
+export type GetHandoverStatusData = {
+    body?: never;
+    path: {
+        /**
+         * Opaque escalation identifier.
+         */
+        escalationId: string;
+    };
+    query?: never;
+    url: '/api/v1/escalations/{escalationId}/handover';
+};
+
+export type GetHandoverStatusErrors = {
+    /**
+     * Authentication is required or has expired.
+     */
+    401: ErrorResponse;
+    /**
+     * The authenticated actor is not authorized for this resource or operation.
+     */
+    403: ErrorResponse;
+    /**
+     * Resource is absent or not visible to this actor.
+     */
+    404: ErrorResponse;
+    /**
+     * Unexpected failure. Response contains no stack trace or sensitive data.
+     */
+    500: ErrorResponse;
+};
+
+export type GetHandoverStatusError = GetHandoverStatusErrors[keyof GetHandoverStatusErrors];
+
+export type GetHandoverStatusResponses = {
+    /**
+     * Handover status; pending is not confirmation of transfer.
+     */
+    200: HandoverStatus;
+};
+
+export type GetHandoverStatusResponse = GetHandoverStatusResponses[keyof GetHandoverStatusResponses];
+
+export type RequestEmergencyHandoverData = {
+    body: HandoverRequest;
+    path: {
+        /**
+         * Opaque escalation identifier.
+         */
+        escalationId: string;
+    };
+    query?: never;
+    url: '/api/v1/escalations/{escalationId}/handover';
+};
+
+export type RequestEmergencyHandoverErrors = {
+    /**
+     * Request structure or parameter is invalid.
+     */
+    400: ErrorResponse;
+    /**
+     * Authentication is required or has expired.
+     */
+    401: ErrorResponse;
+    /**
+     * The authenticated actor is not authorized for this resource or operation.
+     */
+    403: ErrorResponse;
+    /**
+     * Resource is absent or not visible to this actor.
+     */
+    404: ErrorResponse;
+    /**
+     * Operation conflicts with the current resource state.
+     */
+    409: ErrorResponse;
+    /**
+     * Unexpected failure. Response contains no stack trace or sensitive data.
+     */
+    500: ErrorResponse;
+    /**
+     * External provider failed or timed out; no success is implied.
+     */
+    503: ErrorResponse;
+};
+
+export type RequestEmergencyHandoverError = RequestEmergencyHandoverErrors[keyof RequestEmergencyHandoverErrors];
+
+export type RequestEmergencyHandoverResponses = {
+    /**
+     * Handover request accepted; completion remains pending.
+     */
+    202: HandoverStatus;
+};
+
+export type RequestEmergencyHandoverResponse = RequestEmergencyHandoverResponses[keyof RequestEmergencyHandoverResponses];
+
+export type ListFallbackReportsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/fallback-reports';
+};
+
+export type ListFallbackReportsErrors = {
+    /**
+     * Authentication is required or has expired.
+     */
+    401: ErrorResponse;
+    /**
+     * The authenticated actor is not authorized for this resource or operation.
+     */
+    403: ErrorResponse;
+    /**
+     * Resource is absent or not visible to this actor.
+     */
+    404: ErrorResponse;
+    /**
+     * Unexpected failure. Response contains no stack trace or sensitive data.
+     */
+    500: ErrorResponse;
+};
+
+export type ListFallbackReportsError = ListFallbackReportsErrors[keyof ListFallbackReportsErrors];
+
+export type ListFallbackReportsResponses = {
+    /**
+     * Authorized report identifiers and review status.
+     */
+    200: Array<FallbackReportListItem>;
+};
+
+export type ListFallbackReportsResponse = ListFallbackReportsResponses[keyof ListFallbackReportsResponses];
+
+export type SubmitFallbackReportData = {
+    body: FallbackReportRequest;
+    path?: never;
+    query?: never;
+    url: '/api/v1/fallback-reports';
+};
+
+export type SubmitFallbackReportErrors = {
+    /**
+     * Request structure or parameter is invalid.
+     */
+    400: ErrorResponse;
+    /**
+     * Authentication is required or has expired.
+     */
+    401: ErrorResponse;
+    /**
+     * The authenticated actor is not authorized for this resource or operation.
+     */
+    403: ErrorResponse;
+    /**
+     * Resource is absent or not visible to this actor.
+     */
+    404: ErrorResponse;
+    /**
+     * Operation conflicts with the current resource state.
+     */
+    409: ErrorResponse;
+    /**
+     * A semantically invalid request was rejected.
+     */
+    422: ErrorResponse;
+    /**
+     * Unexpected failure. Response contains no stack trace or sensitive data.
+     */
+    500: ErrorResponse;
+};
+
+export type SubmitFallbackReportError = SubmitFallbackReportErrors[keyof SubmitFallbackReportErrors];
+
+export type SubmitFallbackReportResponses = {
+    /**
+     * Fallback report recorded.
+     */
+    201: FallbackReportReceipt;
+};
+
+export type SubmitFallbackReportResponse = SubmitFallbackReportResponses[keyof SubmitFallbackReportResponses];
+
+export type ReviewFallbackReportData = {
+    body?: never;
+    path: {
+        /**
+         * Opaque fallback-report identifier.
+         */
+        reportId: string;
+    };
+    query?: never;
+    url: '/api/v1/fallback-reports/{reportId}';
+};
+
+export type ReviewFallbackReportErrors = {
+    /**
+     * Authentication is required or has expired.
+     */
+    401: ErrorResponse;
+    /**
+     * The authenticated actor is not authorized for this resource or operation.
+     */
+    403: ErrorResponse;
+    /**
+     * Resource is absent or not visible to this actor.
+     */
+    404: ErrorResponse;
+    /**
+     * Unexpected failure. Response contains no stack trace or sensitive data.
+     */
+    500: ErrorResponse;
+};
+
+export type ReviewFallbackReportError = ReviewFallbackReportErrors[keyof ReviewFallbackReportErrors];
+
+export type ReviewFallbackReportResponses = {
+    /**
+     * Structured fallback report metadata.
+     */
+    200: FallbackReport;
+};
+
+export type ReviewFallbackReportResponse = ReviewFallbackReportResponses[keyof ReviewFallbackReportResponses];
+
+export type MarkFallbackReportReviewedData = {
+    body?: never;
+    path: {
+        /**
+         * Opaque fallback-report identifier.
+         */
+        reportId: string;
+    };
+    query?: never;
+    url: '/api/v1/fallback-reports/{reportId}';
+};
+
+export type MarkFallbackReportReviewedErrors = {
+    /**
+     * Authentication is required or has expired.
+     */
+    401: ErrorResponse;
+    /**
+     * The authenticated actor is not authorized for this resource or operation.
+     */
+    403: ErrorResponse;
+    /**
+     * Resource is absent or not visible to this actor.
+     */
+    404: ErrorResponse;
+    /**
+     * Unexpected failure. Response contains no stack trace or sensitive data.
+     */
+    500: ErrorResponse;
+};
+
+export type MarkFallbackReportReviewedError = MarkFallbackReportReviewedErrors[keyof MarkFallbackReportReviewedErrors];
+
+export type MarkFallbackReportReviewedResponses = {
+    /**
+     * Report marked reviewed.
+     */
+    200: FallbackReport;
+};
+
+export type MarkFallbackReportReviewedResponse = MarkFallbackReportReviewedResponses[keyof MarkFallbackReportReviewedResponses];
+
+export type ListMyNotificationsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/notifications';
+};
+
+export type ListMyNotificationsErrors = {
+    /**
+     * Authentication is required or has expired.
+     */
+    401: ErrorResponse;
+    /**
+     * The authenticated actor is not authorized for this resource or operation.
+     */
+    403: ErrorResponse;
+    /**
+     * Unexpected failure. Response contains no stack trace or sensitive data.
+     */
+    500: ErrorResponse;
+};
+
+export type ListMyNotificationsError = ListMyNotificationsErrors[keyof ListMyNotificationsErrors];
+
+export type ListMyNotificationsResponses = {
+    /**
+     * Recipient-scoped notification metadata.
+     */
+    200: Array<Notification>;
+};
+
+export type ListMyNotificationsResponse = ListMyNotificationsResponses[keyof ListMyNotificationsResponses];
+
+export type WithdrawNotificationData = {
+    body?: never;
+    path: {
+        /**
+         * Opaque notification identifier.
+         */
+        notificationId: string;
+    };
+    query?: never;
+    url: '/api/v1/notifications/{notificationId}';
+};
+
+export type WithdrawNotificationErrors = {
+    /**
+     * Authentication is required or has expired.
+     */
+    401: ErrorResponse;
+    /**
+     * The authenticated actor is not authorized for this resource or operation.
+     */
+    403: ErrorResponse;
+    /**
+     * Unexpected failure. Response contains no stack trace or sensitive data.
+     */
+    500: ErrorResponse;
+};
+
+export type WithdrawNotificationError = WithdrawNotificationErrors[keyof WithdrawNotificationErrors];
+
+export type WithdrawNotificationResponses = {
+    /**
+     * Notification withdrawn or unavailable to this recipient.
+     */
+    204: void;
+};
+
+export type WithdrawNotificationResponse = WithdrawNotificationResponses[keyof WithdrawNotificationResponses];
+
+export type GetCurrentListeningRequestData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/listening/requests/current';
+};
+
+export type GetCurrentListeningRequestErrors = {
+    /**
+     * Authentication is required or has expired.
+     */
+    401: ErrorResponse;
+    /**
+     * The authenticated actor is not authorized for this resource or operation.
+     */
+    403: ErrorResponse;
+    /**
+     * Resource is absent or not visible to this actor.
+     */
+    404: ErrorResponse;
+    /**
+     * Unexpected failure. Response contains no stack trace or sensitive data.
+     */
+    500: ErrorResponse;
+};
+
+export type GetCurrentListeningRequestError = GetCurrentListeningRequestErrors[keyof GetCurrentListeningRequestErrors];
+
+export type GetCurrentListeningRequestResponses = {
+    /**
+     * Current request and session linkage.
+     */
+    200: ListeningRequestStatus;
+};
+
+export type GetCurrentListeningRequestResponse = GetCurrentListeningRequestResponses[keyof GetCurrentListeningRequestResponses];
+
+export type CloseConfirmedHandoverData = {
+    body?: never;
+    path: {
+        /**
+         * Opaque escalation identifier.
+         */
+        escalationId: string;
+    };
+    query?: never;
+    url: '/api/v1/escalations/{escalationId}/closure';
+};
+
+export type CloseConfirmedHandoverErrors = {
+    /**
+     * Authentication is required or has expired.
+     */
+    401: ErrorResponse;
+    /**
+     * The authenticated actor is not authorized for this resource or operation.
+     */
+    403: ErrorResponse;
+    /**
+     * Resource is absent or not visible to this actor.
+     */
+    404: ErrorResponse;
+    /**
+     * Operation conflicts with the current resource state.
+     */
+    409: ErrorResponse;
+    /**
+     * Unexpected failure. Response contains no stack trace or sensitive data.
+     */
+    500: ErrorResponse;
+};
+
+export type CloseConfirmedHandoverError = CloseConfirmedHandoverErrors[keyof CloseConfirmedHandoverErrors];
+
+export type CloseConfirmedHandoverResponses = {
+    /**
+     * Escalation closed.
+     */
+    200: EscalationSummary;
+};
+
+export type CloseConfirmedHandoverResponse = CloseConfirmedHandoverResponses[keyof CloseConfirmedHandoverResponses];
