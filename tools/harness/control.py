@@ -22,7 +22,7 @@ from context import Baseline, ContextError, Snapshot, build_context
 from formatting import formatter_kind, normalize
 from github import APIError, GitHub, quoted
 from model import (
-    CHECK_EXIT_CLAIM, DIGEST, SHA, TEST_DIFF_LIMIT, TEST_FILE_BYTES, TEST_FILE_LIMIT, VERDICTS,
+    CHECK_EXIT_CLAIM, COVERAGE_ADDITION_LIMIT, DIGEST, SHA, TEST_DIFF_LIMIT, TEST_FILE_BYTES, TEST_FILE_LIMIT, VERDICTS,
     IndependentScopeViolation, Invalid, InvalidSchema, allowed_path, authorize_approval, candidate_key,
     canonical, coverage_additions, coverage_progress, decide, dependencies, digest, enforce_diff, extend_scope,
     browser_fixture, browser_fixture_path, guard_product_claims, incremental_checks, independent, issue_verification,
@@ -2220,8 +2220,8 @@ class Controller:
                     or self.coverage_results(approved, ci, after, previous, absent)[1]):
                 raise OperationBlocked("Coverage replay did not provide complete passing obligations and owned diagnostics")
             files, feedback = self.repair_replay_files(issue, approved, events, tree, task, receipt, after, files, remaining)
-        if sum(coverage_additions(self.api.file(tree, path) or "", body) for path, body in files.items()) > TEST_DIFF_LIMIT:
-            raise Invalid(f"Coverage additions exceed {TEST_DIFF_LIMIT} lines")
+        if sum(coverage_additions(self.api.file(tree, path) or "", body) for path, body in files.items()) > COVERAGE_ADDITION_LIMIT:
+            raise Invalid(f"Coverage additions exceed {COVERAGE_ADDITION_LIMIT} lines")
         proposal = {"kind": "coverage", "key": key, "files": files, "tested": ci["sha"], "base": ci["base"], "head": ci["head"],
                     "targets": absent, "new_files": sorted(set(files) - tree.keys()), "oracle": oracle["sha256"]}
         if feedback:
