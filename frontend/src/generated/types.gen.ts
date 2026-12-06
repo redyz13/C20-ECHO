@@ -17,16 +17,17 @@ export type ErrorResponse = {
 };
 
 export type AccessInformation = {
-    minimumAge: number;
+    minimumAge: 14;
     ageDeclarationRequired: boolean;
     parentalAuthorizationRequired: boolean;
     noticeVersion: string;
 };
 
 export type OrdinaryAccessRequest = {
-    declaredAgeCategory: 'MINOR' | 'ADULT';
+    declaredAgeCategory: 'UNDER_14' | 'MINOR' | 'ADULT';
     consentAccepted: true;
     consentVersion: string;
+    authenticationMethod: 'SPID' | 'CIE';
 };
 
 export type ParentalAuthorizationRequest = {
@@ -48,6 +49,9 @@ export type AccessSession = {
     sessionId: string;
     role: 'CALLER' | 'HELPER' | 'SUPERVISOR';
     authenticated: true;
+    mode: 'ORDINARY' | 'SAP_GUEST';
+    expiresAt: string;
+    ageCategory: 'MINOR' | 'ADULT';
 };
 
 export type GuestAdmissionRequest = {
@@ -59,7 +63,8 @@ export type GuestAdmissionRequest = {
 
 export type GuestAdmissionAcknowledgement = {
     admissionId: string;
-    status: 'PENDING';
+    status: 'ADMITTED';
+    session: AccessSession;
 };
 
 export type SapAbuseReportRequest = {
@@ -71,6 +76,9 @@ export type Profile = {
     displayNickname: string;
     ageCategory: 'MINOR' | 'ADULT';
     locale: string;
+    readonly givenName: string;
+    readonly familyName: string;
+    readonly birthDate: string;
 };
 
 export type ProfileUpdate = {
@@ -86,8 +94,6 @@ export type HelperAvailability = {
 
 export type HelperAvailabilityUpdate = {
     slots: Array<AvailabilitySlot>;
-    themes: Array<string>;
-    acceptsMinorCallers: boolean;
 };
 
 export type AvailabilitySlot = {
@@ -107,12 +113,17 @@ export type HelperProfile = {
     displayNickname: string;
     themes: Array<string>;
     acceptsMinorCallers: boolean;
+    readonly givenName: string;
+    readonly familyName: string;
+    qualifications: QualificationList;
 };
 
 export type HelperContact = {
     helperId: string;
-    displayNickname: string;
-    contactChannel: 'ACTIVE_SESSION';
+    /**
+     * Synthetic Helper phone number, if available and authorized; never a Caller phone number.
+     */
+    phoneNumber?: string;
 };
 
 export type Qualification = {
@@ -146,46 +157,66 @@ export type ListeningCategory = {
 };
 
 export type ListeningRequestCreate = {
-    categoryId: string;
-    acceptsMinorCaller: boolean;
+    categoryIds: Array<string>;
+    description?: string;
+    desiredChannel: 'CHAT' | 'AUDIO';
 };
 
+/**
+ * Maps to the seven RAD SCD1 / DPD State states. A session ID is present only once assigned; terminal unassigned and cancelled outcomes are distinct.
+ */
 export type ListeningRequestStatus = {
     requestId: string;
-    status: 'OPEN' | 'MATCHING' | 'PROPOSED' | 'ASSIGNED' | 'CANCELLED' | 'COMPLETED';
+    status: 'CREATED' | 'WAITING' | 'IN_PROGRESS' | 'AWAITING_FEEDBACK' | 'COMPLETED' | 'UNASSIGNED' | 'CANCELLED';
     /**
      * UTC timestamp.
      */
     updatedAt: string;
+    sessionId?: string;
 };
 
 export type MatchingProposal = {
     proposalId: string;
     requestId: string;
-    helper?: HelperProfile;
     status: 'PENDING' | 'ACCEPTED' | 'REJECTED' | 'WITHDRAWN';
     /**
      * UTC timestamp.
      */
     createdAt: string;
+    categoryIds: Array<string>;
+    description?: string;
+    desiredChannel: 'CHAT' | 'AUDIO';
+    expiresAt: string;
 };
 
 export type ProposalDecision = {
     proposalId: string;
     status: 'ACCEPTED';
+    sessionId: string;
 };
 
 export type SessionView = {
     sessionId: string;
     status: 'ACTIVE' | 'TERMINATED' | 'INTERRUPTED';
-    participantNicknames: [
-        string,
-        string
-    ];
     /**
      * UTC timestamp.
      */
     startedAt: string;
+    peerNickname: string;
+    /**
+     * Returned only to the assigned Helper; omitted for Caller.
+     */
+    callerIsMinor?: boolean;
+    requestId: string;
+    channel: 'CHAT' | 'AUDIO';
+    /**
+     * Returned only to the ordinary Caller; true when mandatory feedback is pending. Omitted for Helper and SAP Caller.
+     */
+    feedbackRequired?: boolean;
+    /**
+     * Only returned to the assigned Helper; omitted for Caller.
+     */
+    escalationStatus?: EscalationSummary;
 };
 
 export type TurnCredentials = {
@@ -207,22 +238,26 @@ export type TurnIceServer = {
 
 export type FeedbackSubmission = {
     rating: number;
-    issue?: 'TECHNICAL_PROBLEM' | 'VOLUNTARY_DISCONNECTION' | 'NONE';
+    issue?: 'TECHNICAL_PROBLEM' | 'NON_AGREED_DISCONNECTION' | 'NONE';
 };
 
 export type InterruptionReport = {
     reason: 'NON_AGREED_DISCONNECTION' | 'TECHNICAL_PROBLEM';
+    rating: number;
 };
 
 export type SupervisorAlert = {
     alertId: string;
-    sessionId: string;
     type: 'INTERRUPTION_THRESHOLD' | 'ESCALATION';
     status: 'OPEN' | 'ACKNOWLEDGED' | 'RESOLVED';
     /**
      * UTC timestamp.
      */
     createdAt: string;
+    helperId: string;
+    reportSummary?: {
+        nonAgreedInterruptionCount: number;
+    };
 };
 
 export type EscalationAcknowledgement = {
@@ -246,6 +281,10 @@ export type EscalationResolution = {
 
 export type HandoverRequest = {
     requestedInformation: Array<'AGE_CATEGORY' | 'SIMULATED_LOCATION' | 'DISPLAY_NICKNAME'>;
+    /**
+     * Only strictly necessary observations for the simulated emergency service; never a transcript or unnecessary identity data.
+     */
+    relevantDescription?: string;
 };
 
 export type HandoverStatus = {
@@ -260,8 +299,14 @@ export type HandoverStatus = {
 
 export type FallbackReportRequest = {
     escalationId: string;
-    action: 'CONTINUED_LISTENING' | 'DIRECTED_TO_QUALIFIED_SERVICE' | 'REQUESTED_HANDOVER';
-    decisionReason: 'NO_SUPERVISOR_AVAILABLE' | 'IMMINENT_DANGER' | 'CONTINUED_SUPPORT';
+    /**
+     * Required nonblank account of actions, without conversation content or unnecessary identity data.
+     */
+    actionsTaken: string;
+    /**
+     * Required nonblank justification, without conversation content or unnecessary identity data.
+     */
+    decisionReasons: string;
 };
 
 export type FallbackReportReceipt = {
@@ -279,18 +324,69 @@ export type FallbackReport = {
      */
     recordedAt: string;
     escalationId: string;
-    action: 'CONTINUED_LISTENING' | 'DIRECTED_TO_QUALIFIED_SERVICE' | 'REQUESTED_HANDOVER';
-    decisionReason: 'NO_SUPERVISOR_AVAILABLE' | 'IMMINENT_DANGER' | 'CONTINUED_SUPPORT';
+    /**
+     * Required nonblank account of actions, without conversation content or unnecessary identity data.
+     */
+    actionsTaken: string;
+    /**
+     * Required nonblank justification, without conversation content or unnecessary identity data.
+     */
+    decisionReasons: string;
+    reviewed: boolean;
 };
 
 export type Notification = {
     notificationId: string;
     type: 'MATCHING_PROPOSAL' | 'REQUEST_OUTCOME' | 'ESCALATION_REQUEST' | 'SUPERVISOR_ALERT' | 'QUALIFICATION_UPDATE';
-    resourceId?: string;
+    resourceId?: string | null;
     /**
      * UTC timestamp.
      */
     createdAt: string;
+};
+
+/**
+ * Session is present only after verified admission. A challenge is returned only when parental authorization is required and is bound to the initiating flow. Provider technical failures use an error response.
+ */
+export type AccessOutcome = {
+    status: 'AUTHENTICATED' | 'PARENTAL_AUTHORIZATION_REQUIRED' | 'REFUSED' | 'CANCELLED' | 'EXPIRED';
+    accessChallengeId?: string;
+    session?: AccessSession;
+};
+
+export type QualificationVerificationOutcome = {
+    qualificationCode: string;
+    status: 'VERIFIED' | 'NOT_VERIFIED';
+};
+
+export type FeedbackOutcome = {
+    requestId: string;
+    status: 'COMPLETED';
+};
+
+export type FallbackReportListItem = {
+    reportId: string;
+    recordedAt: string;
+    reviewed: boolean;
+};
+
+export type ProfileWritable = {
+    displayNickname: string;
+    ageCategory: 'MINOR' | 'ADULT';
+    locale: string;
+};
+
+export type HelperPageWritable = {
+    items: Array<HelperProfileWritable>;
+    nextCursor?: string;
+};
+
+export type HelperProfileWritable = {
+    helperId: string;
+    displayNickname: string;
+    themes: Array<string>;
+    acceptsMinorCallers: boolean;
+    qualifications: QualificationList;
 };
 
 /**
@@ -413,9 +509,9 @@ export type StartOrdinaryAccessError = StartOrdinaryAccessErrors[keyof StartOrdi
 
 export type StartOrdinaryAccessResponses = {
     /**
-     * Access verification was accepted, not completed.
+     * Access outcome or parental authorization challenge.
      */
-    202: AsyncAcknowledgement;
+    200: AccessOutcome;
 };
 
 export type StartOrdinaryAccessResponse = StartOrdinaryAccessResponses[keyof StartOrdinaryAccessResponses];
@@ -454,9 +550,9 @@ export type RequestParentalAuthorizationError = RequestParentalAuthorizationErro
 
 export type RequestParentalAuthorizationResponses = {
     /**
-     * Authorization verification was accepted, not completed.
+     * Verified parental authorization outcome; session only after admission.
      */
-    202: AsyncAcknowledgement;
+    200: AccessOutcome;
 };
 
 export type RequestParentalAuthorizationResponse = RequestParentalAuthorizationResponses[keyof RequestParentalAuthorizationResponses];
@@ -565,9 +661,9 @@ export type AdmitGuestError = AdmitGuestErrors[keyof AdmitGuestErrors];
 
 export type AdmitGuestResponses = {
     /**
-     * Admission checks were accepted, not completed.
+     * Guest admission completed and usage recorded.
      */
-    202: GuestAdmissionAcknowledgement;
+    201: GuestAdmissionAcknowledgement;
 };
 
 export type AdmitGuestResponse = AdmitGuestResponses[keyof AdmitGuestResponses];
@@ -851,7 +947,7 @@ export type ListEligibleHelpersError = ListEligibleHelpersErrors[keyof ListEligi
 
 export type ListEligibleHelpersResponses = {
     /**
-     * Eligible Helpers and minimum public metadata.
+     * Registered Helper profiles for authorized management.
      */
     200: HelperPage;
 };
@@ -935,7 +1031,7 @@ export type GetHelperContactError = GetHelperContactErrors[keyof GetHelperContac
 
 export type GetHelperContactResponses = {
     /**
-     * Minimum in-application contact route.
+     * Minimum authorized contact field, if available.
      */
     200: HelperContact;
 };
@@ -1081,9 +1177,9 @@ export type VerifyHelperQualificationError = VerifyHelperQualificationErrors[key
 
 export type VerifyHelperQualificationResponses = {
     /**
-     * Verification accepted, not completed.
+     * Completed partner verification; technical failures return an error.
      */
-    202: AsyncAcknowledgement;
+    200: QualificationVerificationOutcome;
 };
 
 export type VerifyHelperQualificationResponse = VerifyHelperQualificationResponses[keyof VerifyHelperQualificationResponses];
@@ -1205,7 +1301,7 @@ export type CancelListeningRequestError = CancelListeningRequestErrors[keyof Can
 
 export type CancelListeningRequestResponses = {
     /**
-     * Request cancelled or already terminal.
+     * Request cancelled, or an exact retry of a previously successful cancellation.
      */
     204: void;
 };
@@ -1370,15 +1466,6 @@ export type WithdrawMatchingProposalErrors = {
 
 export type WithdrawMatchingProposalError = WithdrawMatchingProposalErrors[keyof WithdrawMatchingProposalErrors];
 
-export type WithdrawMatchingProposalResponses = {
-    /**
-     * Proposal withdrawn or already withdrawn.
-     */
-    204: void;
-};
-
-export type WithdrawMatchingProposalResponse = WithdrawMatchingProposalResponses[keyof WithdrawMatchingProposalResponses];
-
 export type RejectMatchingProposalData = {
     body?: never;
     path: {
@@ -1418,7 +1505,7 @@ export type RejectMatchingProposalError = RejectMatchingProposalErrors[keyof Rej
 
 export type RejectMatchingProposalResponses = {
     /**
-     * Proposal rejected or already rejected.
+     * Proposal rejected, or an exact retry of a previously successful rejection.
      */
     204: void;
 };
@@ -1464,7 +1551,7 @@ export type TerminateSessionError = TerminateSessionErrors[keyof TerminateSessio
 
 export type TerminateSessionResponses = {
     /**
-     * Session terminated or already terminated.
+     * Session terminated, or an exact retry of a previously successful termination.
      */
     204: void;
 };
@@ -1602,9 +1689,9 @@ export type SubmitSessionFeedbackError = SubmitSessionFeedbackErrors[keyof Submi
 
 export type SubmitSessionFeedbackResponses = {
     /**
-     * Feedback accepted.
+     * Feedback and any report recorded; request completed.
      */
-    202: AsyncAcknowledgement;
+    200: FeedbackOutcome;
 };
 
 export type SubmitSessionFeedbackResponse = SubmitSessionFeedbackResponses[keyof SubmitSessionFeedbackResponses];
@@ -1652,9 +1739,9 @@ export type ReportSessionInterruptionError = ReportSessionInterruptionErrors[key
 
 export type ReportSessionInterruptionResponses = {
     /**
-     * Interruption report accepted.
+     * Feedback and interruption report recorded; request completed.
      */
-    202: AsyncAcknowledgement;
+    200: FeedbackOutcome;
 };
 
 export type ReportSessionInterruptionResponse = ReportSessionInterruptionResponses[keyof ReportSessionInterruptionResponses];
@@ -2013,6 +2100,43 @@ export type RequestEmergencyHandoverResponses = {
 
 export type RequestEmergencyHandoverResponse = RequestEmergencyHandoverResponses[keyof RequestEmergencyHandoverResponses];
 
+export type ListFallbackReportsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/fallback-reports';
+};
+
+export type ListFallbackReportsErrors = {
+    /**
+     * Authentication is required or has expired.
+     */
+    401: ErrorResponse;
+    /**
+     * The authenticated actor is not authorized for this resource or operation.
+     */
+    403: ErrorResponse;
+    /**
+     * Resource is absent or not visible to this actor.
+     */
+    404: ErrorResponse;
+    /**
+     * Unexpected failure. Response contains no stack trace or sensitive data.
+     */
+    500: ErrorResponse;
+};
+
+export type ListFallbackReportsError = ListFallbackReportsErrors[keyof ListFallbackReportsErrors];
+
+export type ListFallbackReportsResponses = {
+    /**
+     * Authorized report identifiers and review status.
+     */
+    200: Array<FallbackReportListItem>;
+};
+
+export type ListFallbackReportsResponse = ListFallbackReportsResponses[keyof ListFallbackReportsResponses];
+
 export type SubmitFallbackReportData = {
     body: FallbackReportRequest;
     path?: never;
@@ -2104,6 +2228,48 @@ export type ReviewFallbackReportResponses = {
 
 export type ReviewFallbackReportResponse = ReviewFallbackReportResponses[keyof ReviewFallbackReportResponses];
 
+export type MarkFallbackReportReviewedData = {
+    body?: never;
+    path: {
+        /**
+         * Opaque fallback-report identifier.
+         */
+        reportId: string;
+    };
+    query?: never;
+    url: '/api/v1/fallback-reports/{reportId}';
+};
+
+export type MarkFallbackReportReviewedErrors = {
+    /**
+     * Authentication is required or has expired.
+     */
+    401: ErrorResponse;
+    /**
+     * The authenticated actor is not authorized for this resource or operation.
+     */
+    403: ErrorResponse;
+    /**
+     * Resource is absent or not visible to this actor.
+     */
+    404: ErrorResponse;
+    /**
+     * Unexpected failure. Response contains no stack trace or sensitive data.
+     */
+    500: ErrorResponse;
+};
+
+export type MarkFallbackReportReviewedError = MarkFallbackReportReviewedErrors[keyof MarkFallbackReportReviewedErrors];
+
+export type MarkFallbackReportReviewedResponses = {
+    /**
+     * Report marked reviewed.
+     */
+    200: FallbackReport;
+};
+
+export type MarkFallbackReportReviewedResponse = MarkFallbackReportReviewedResponses[keyof MarkFallbackReportReviewedResponses];
+
 export type ListMyNotificationsData = {
     body?: never;
     path?: never;
@@ -2174,3 +2340,86 @@ export type WithdrawNotificationResponses = {
 };
 
 export type WithdrawNotificationResponse = WithdrawNotificationResponses[keyof WithdrawNotificationResponses];
+
+export type GetCurrentListeningRequestData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/listening/requests/current';
+};
+
+export type GetCurrentListeningRequestErrors = {
+    /**
+     * Authentication is required or has expired.
+     */
+    401: ErrorResponse;
+    /**
+     * The authenticated actor is not authorized for this resource or operation.
+     */
+    403: ErrorResponse;
+    /**
+     * Resource is absent or not visible to this actor.
+     */
+    404: ErrorResponse;
+    /**
+     * Unexpected failure. Response contains no stack trace or sensitive data.
+     */
+    500: ErrorResponse;
+};
+
+export type GetCurrentListeningRequestError = GetCurrentListeningRequestErrors[keyof GetCurrentListeningRequestErrors];
+
+export type GetCurrentListeningRequestResponses = {
+    /**
+     * Current request and session linkage.
+     */
+    200: ListeningRequestStatus;
+};
+
+export type GetCurrentListeningRequestResponse = GetCurrentListeningRequestResponses[keyof GetCurrentListeningRequestResponses];
+
+export type CloseConfirmedHandoverData = {
+    body?: never;
+    path: {
+        /**
+         * Opaque escalation identifier.
+         */
+        escalationId: string;
+    };
+    query?: never;
+    url: '/api/v1/escalations/{escalationId}/closure';
+};
+
+export type CloseConfirmedHandoverErrors = {
+    /**
+     * Authentication is required or has expired.
+     */
+    401: ErrorResponse;
+    /**
+     * The authenticated actor is not authorized for this resource or operation.
+     */
+    403: ErrorResponse;
+    /**
+     * Resource is absent or not visible to this actor.
+     */
+    404: ErrorResponse;
+    /**
+     * Operation conflicts with the current resource state.
+     */
+    409: ErrorResponse;
+    /**
+     * Unexpected failure. Response contains no stack trace or sensitive data.
+     */
+    500: ErrorResponse;
+};
+
+export type CloseConfirmedHandoverError = CloseConfirmedHandoverErrors[keyof CloseConfirmedHandoverErrors];
+
+export type CloseConfirmedHandoverResponses = {
+    /**
+     * Escalation closed.
+     */
+    200: EscalationSummary;
+};
+
+export type CloseConfirmedHandoverResponse = CloseConfirmedHandoverResponses[keyof CloseConfirmedHandoverResponses];
