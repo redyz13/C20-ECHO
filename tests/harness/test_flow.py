@@ -1669,6 +1669,96 @@ class ControllerFlowTests(unittest.TestCase):
         self.assertFalse(control.combined_test_failures(baseline, [{**quality[0], "kind": "INCONCLUSIVE"}], owned))
         self.assertFalse(control.combined_test_failures(baseline, [{**quality[0], "files": [APPLICATION]}], owned))
 
+    def test_combined_java_compilation_and_jest_failure_use_signed_replay(self):
+        java = "backend/src/test/java/org/c20/echo/independent/FactoryTest.java"
+        original_java = "class FactoryTest { int value = 0; }\n"
+        repaired_java = "class FactoryTest { int value = 1; }\n"
+        def plan_two(role, *args, **kwargs):
+            response = self.reply(role, *args, **kwargs)
+            if role == "planner":
+                response["independent_scope"].append(java)
+            return response
+        with patch("control.invoke", side_effect=plan_two):
+            self.approved_pull()
+        self.api.add_ci({"frontend::passing": case("pass", APPLICATION, ())})
+        self.responses["tester"] = {"files": {TEST: ORIGINAL, java: original_java}}
+        self.controller().reconcile(7)
+        self.assertEqual(len(self.api.pushes), 1)
+        prior = {"frontend::passing": case("pass", APPLICATION, ()),
+                 "frontend::f1": {**case("failure"), "details": "assertion mismatch"}}
+        self.api.add_ci(prior, green=False, evidence={
+            "checks": {**dict.fromkeys(control.QUALITY | {"jest"}, 0), "java": 1, "types": 2, "jest": 1},
+            "check_failures": {"java": "COMPILATION", "types": "TYPE_CHECK"},
+            "technical": {"java": {"files": [java]}, "types": {"files": [TEST], "codes": ["TS2322"]}},
+            "report_errors": {"backend-unit": "NOT_EXECUTED", "backend-integration": "NOT_EXECUTED"},
+        })
+        self.diagnosis(("frontend::f1", "TEST_DEFECT"))
+        self.responses["tester"] = {"files": {TEST: REPAIRED, java: repaired_java}}
+        self.responses["test-repair-auditor"] = {"verdict": "PASS", "references": [SPEC], "evidence": "Preserved the oracle."}
+        with tempfile.TemporaryDirectory() as output:
+            folder = Path(output)
+            controller = self.controller()
+            controller.reconcile(7, preview=folder / "proposal.json")
+            proposal = json.loads((folder / "proposal.json").read_text(encoding="utf-8"))
+            self.assertEqual(proposal["targets"], ["check:java", "check:types", "frontend::f1"])
+            self.assertEqual(set(proposal["files"]), {TEST, java})
+            self.assertEqual(len(self.api.pushes), 1)
+            after = {"schema": 1, "green": True, "sha": proposal["tested"], "head": proposal["head"], "base": proposal["base"],
+                     "run_id": "50", "attempt": "1", "checks": dict.fromkeys(control.QUALITY | {"jest"}, 0),
+                     "cases": {**prior, "frontend::f1": {**prior["frontend::f1"], "status": "pass", "details": ""},
+                               "backend-unit::FactoryTest::method": case("pass", java, ()),
+                               "backend-integration::BootstrapIT::method": case("pass", "backend/src/test/java/BootstrapIT.java", ())}}
+            bad = deepcopy(after)
+            del bad["cases"]["backend-integration::BootstrapIT::method"]
+            (folder / "evidence.json").write_text(json.dumps(bad), encoding="utf-8")
+            with self.assertRaisesRegex(control.Invalid, "previously unavailable suite"):
+                controller.reconcile(7, result=folder)
+            self.assertNotIn("test-repair-auditor", self.invocations)
+            self.assertEqual(len(self.api.pushes), 1)
+            (folder / "evidence.json").write_text(json.dumps(after), encoding="utf-8")
+            controller.reconcile(7, result=folder)
+        self.assertEqual(self.invocations.count("triage"), 1)
+        self.assertEqual(self.invocations.count("test-repair-auditor"), 1)
+        self.assertEqual(len(self.api.pushes), 2)
+        self.assertEqual(self.api.trees[self.api.pushes[-1]][java], repaired_java)
+
+    def test_combined_java_test_compilation_with_typescript_assertion(self):
+        java = "backend/src/test/java/org/c20/echo/independent/FactoryTest.java"
+        owned = {TEST, java}
+        baseline = {"cases": {"frontend::f1": case("failure"), "frontend::passing": case("pass", APPLICATION, ())},
+                    "checks": {**dict.fromkeys(control.QUALITY | {"jest"}, 0), "java": 1, "types": 2, "jest": 1},
+                    "check_failures": {"java": "COMPILATION", "types": "TYPE_CHECK"},
+                    "technical": {"java": {"files": [java]}, "types": {"files": [TEST], "codes": ["TS2322"]}},
+                    "report_errors": {"backend-unit": "NOT_EXECUTED", "backend-integration": "NOT_EXECUTED"}}
+        quality = control.quality_failures(baseline, owned)
+        self.assertEqual({item["id"] for item in quality}, {"check:java", "check:types"})
+        self.assertTrue(control.combined_test_failures(baseline, quality, owned))
+        for changed in (
+            {**baseline, "report_errors": {"backend-unit": "MISSING"}},
+            {**baseline, "report_errors": {"backend-integration": "INVALID"}},
+            {**baseline, "report_errors": {"frontend": "NOT_EXECUTED"}},
+            {**baseline, "cases": {**baseline["cases"], "backend-unit::Other": case("pass", java, ())}},
+            {**baseline, "technical": {**baseline["technical"], "java": {"files": []}}},
+            {**baseline, "technical": {**baseline["technical"], "java": {"files": ["backend/src/main/java/Factory.java"]}}},
+            {**baseline, "error": "invalid evidence"},
+        ):
+            with self.subTest(changed=changed):
+                self.assertFalse(control.combined_test_failures(changed, control.quality_failures(changed, owned), owned))
+        self.assertFalse(control.combined_test_failures(baseline, quality, {TEST}))
+        after = {"green": True, "checks": dict.fromkeys(baseline["checks"], 0),
+                 "cases": {**baseline["cases"], "frontend::f1": case("pass"),
+                           "backend-unit::FactoryTest::method": case("pass", java, ()),
+                           "backend-integration::BootstrapIT::method": case("pass", "backend/src/test/java/BootstrapIT.java", ())}}
+        targets = ["check:java", "check:types", "frontend::f1"]
+        self.assertEqual(control.combined_repair_progress(baseline, after, targets), sorted(targets))
+        for removed in ("backend-unit::FactoryTest::method", "backend-integration::BootstrapIT::method", "frontend::passing"):
+            bad = deepcopy(after)
+            del bad["cases"][removed]
+            with self.assertRaises(control.Invalid):
+                control.combined_repair_progress(baseline, bad, targets)
+        with self.assertRaises(control.Invalid):
+            control.combined_repair_progress(baseline, {**after, "report_errors": baseline["report_errors"]}, targets)
+
     def test_technical_repair_replays_a_suite_that_never_executed_and_requires_audit(self):
         self.seeded_tests()
         previous = {f"bootstrap-{i}": case("pass", "frontend/tests/bootstrap/home.test.tsx", ()) for i in range(18)}
