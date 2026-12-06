@@ -169,11 +169,15 @@ public class SecurityConfiguration {
             exceptions ->
                 exceptions
                     .authenticationEntryPoint(
-                        (request, response, failure) ->
-                            writeError(
-                                response,
-                                HttpServletResponse.SC_UNAUTHORIZED,
-                                "AUTHENTICATION_REQUIRED"))
+                        (request, response, failure) -> {
+                          boolean actuatorPath = request.getRequestURI().startsWith("/actuator/");
+                          writeError(
+                              response,
+                              actuatorPath
+                                  ? HttpServletResponse.SC_FORBIDDEN
+                                  : HttpServletResponse.SC_UNAUTHORIZED,
+                              actuatorPath ? "ACCESS_DENIED" : "AUTHENTICATION_REQUIRED");
+                        })
                     .accessDeniedHandler(
                         (request, response, failure) ->
                             writeError(

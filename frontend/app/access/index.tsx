@@ -202,7 +202,7 @@ export default function AccessInformation() {
       >
         Prima di accedere
       </Text>
-      <InformationNotice />
+      <InformationNotice accessFlow />
       <View style={styles.questionnaire}>
         <Text
           accessibilityRole="header"

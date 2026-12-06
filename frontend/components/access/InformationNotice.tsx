@@ -3,7 +3,11 @@ import { Text } from 'react-native-paper';
 import { StatusBanner } from '../ui/StatusBanner';
 import { colors, foundations } from '../../src/design/theme';
 
-export function InformationNotice() {
+export function InformationNotice({
+  accessFlow = false,
+}: {
+  accessFlow?: boolean;
+}) {
   return (
     <View style={styles.content}>
       <StatusBanner
@@ -44,6 +48,11 @@ export function InformationNotice() {
         l’autorizzazione di un genitore o tutore, che non riceve accesso
         all’area personale del minore.
       </Text>
+      {!accessFlow ? (
+        <Text variant="bodyMedium" style={styles.copy}>
+          Questa pagina non raccoglie consensi e non avvia una richiesta.
+        </Text>
+      ) : null}
     </View>
   );
 }
