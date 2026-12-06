@@ -11,6 +11,7 @@ from pathlib import Path
 
 from browser_check import browser_fixtures
 from context import Baseline, Snapshot
+from media_check import media_files
 from model import SHA, Invalid, check_path, reports
 from repair import QUALITY, REPORT_RUNNERS, check_categories, check_log, technical_details
 
@@ -89,6 +90,9 @@ def collect(folder, technical=None):
     expected = QUALITY | {"jest"}
     if browser_fixtures(Path.cwd()):
         expected = expected | {"browser"}
+    media = media_files(Path.cwd())
+    if media:
+        expected = expected | {"media"}
     if set(raw) != expected:
         raise Invalid("Missing or unexpected CI check outcome")
     suites = {
@@ -98,6 +102,8 @@ def collect(folder, technical=None):
     }
     if "browser" in raw:
         suites["frontend-browser"] = list(folder.glob("junit/frontend-browser/*.xml"))
+    if "media" in raw:
+        suites["frontend-media"] = list(folder.glob("junit/frontend-media/*.xml"))
     cases = {}
     report_errors = {}
     categories = check_categories(folder, raw)
@@ -123,7 +129,7 @@ def collect(folder, technical=None):
             outcome = (runner_exit if name == "frontend" and categories.get("jest") not in {
                 "COMPILATION", "INFRASTRUCTURE", "SUITE_LOAD"
             } and details.get("jest", {}).get("cause") != "UNATTRIBUTED_SUITE_LOAD" else None)
-            if name == "frontend-browser":
+            if name in {"frontend-browser", "frontend-media"}:
                 outcome = runner_exit
             observed = reports({name: files}, {name: outcome}, allow_empty=name == "frontend" and jest_executions == 0)
         except (Invalid, OSError, ET.ParseError, ValueError):
@@ -131,14 +137,17 @@ def collect(folder, technical=None):
         else:
             if not observed:
                 report_errors[name] = "NOT_EXECUTED"
-            cases.update(observed)
+            if name == "frontend-media" and {case["file"] for case in observed.values()} != set(media):
+                report_errors[name] = "INVALID"
+            else:
+                cases.update(observed)
     if (jest_executions is not None and "frontend" not in report_errors
             and sum(key.startswith("frontend::") for key in cases) != jest_executions):
         report_errors["frontend"] = "INVALID"
     java_sources = None
     for case in cases.values():
         path = (case.get("file") or "").replace("\\", "/")
-        if case["id"].startswith(("frontend::", "frontend-browser::")):
+        if case["id"].startswith(("frontend::", "frontend-browser::", "frontend-media::")):
             marker = path.rfind("frontend/")
             if marker >= 0:
                 path = path[marker:]
@@ -157,6 +166,10 @@ def collect(folder, technical=None):
         key.startswith("frontend-browser::") and case["status"] in {"failure", "error"} for key, case in cases.items()
     ):
         del categories["browser"]
+    if categories.get("media") == "INCONCLUSIVE" and "frontend-media" not in report_errors and any(
+        key.startswith("frontend-media::") and case["status"] in {"failure", "error"} for key, case in cases.items()
+    ):
+        del categories["media"]
     green = not report_errors and not any(raw.values()) and all(c["status"] == "pass" for c in cases.values())
     return raw, cases, green, categories, report_errors
 

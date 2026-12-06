@@ -34,6 +34,8 @@ REQUIREMENT = re.compile(r"\b(?:RF|RNF)_[A-Z]+_\d+\b")
 INCREMENTAL_ID = re.compile(r"\bIV_[1-9]\d*_[a-f0-9]{16}\b")
 PRODUCT_REQUIREMENT = re.compile(r"\[PRODUCT:((?:RF|RNF)_[A-Z]+_\d+)\]")
 BROWSER_FIXTURES = "frontend/tests/independent/fixtures/"
+MEDIA_PREFIX = "frontend/tests/independent/media/"
+MEDIA_TEST = re.compile(re.escape(MEDIA_PREFIX) + r"[A-Za-z0-9][A-Za-z0-9_-]{0,80}\.media\.mjs")
 BROWSERS = {"chrome", "firefox"}
 EXECUTABLE_TEST_SUFFIXES = (".java", ".ts", ".tsx", ".js", ".jsx")
 INCREMENTAL_FIELDS = ("requirement", "criterion", "scope", "test", "observation", "remaining")
@@ -165,7 +167,8 @@ def path_authority():
         "independent_scope": f"Tester only. Frontend: {FRONT_INDEPENDENT}<name>.test.tsx. "
                              f"Backend: {BACK_TEST}java/<package>/independent/<Name>Test.java; "
                              f"{BACK_TEST}resources/independent/fixtures/<name>.json for resources; "
-                             f"{BROWSER_FIXTURES}<name>.browser.json for controller-managed browser fixtures. "
+                             f"{BROWSER_FIXTURES}<name>.browser.json for controller-managed browser fixtures; "
+                             f"{MEDIA_PREFIX}<name>.media.mjs for authenticated browser media suites. "
                              "Ordinary JSON resources are not executable tests.",
         "protected": f"Reject suffixes {', '.join(PROTECTED_SUFFIXES)} except canonical OpenAPI and independent "
                      "JSON under /fixtures/. Use canonical paths without hidden or generated build directories. "
@@ -278,6 +281,10 @@ def plan(data, expected, issue_dependencies, required_cases, valid_refs, *, resp
     return {**{key: data[key] for key in fields if key in data}, "snapshot": expected, "dependencies": issue_dependencies}
 
 
+def media_test_path(path):
+    return isinstance(path, str) and MEDIA_TEST.fullmatch(path) is not None
+
+
 def browser_fixture_path(path):
     return path.startswith(BROWSER_FIXTURES) and path.endswith(".browser.json") and "/" not in path[len(BROWSER_FIXTURES):]
 
@@ -321,7 +328,7 @@ def incremental_checks(plan, values):
         if test not in plan["independent_scope"]:
             raise Invalid(f"{label}.test must be an authorized independent test file")
         browser = browser_fixture_path(test)
-        if browser != ("browser" in entry) or (not browser and not test.endswith(EXECUTABLE_TEST_SUFFIXES)):
+        if browser != ("browser" in entry) or (not browser and not (test.endswith(EXECUTABLE_TEST_SUFFIXES) or media_test_path(test))):
             raise Invalid(f"{label}.test must be an executable test or a *.browser.json fixture with browser settings")
         if browser:
             browser_settings(entry["browser"])
@@ -708,6 +715,7 @@ def response_contract(role, material):
                 "criterion": "1-based index into acceptance", "scope": "nonempty subset of scope",
                 "test": f"one exact independent_scope path ending in {', '.join(EXECUTABLE_TEST_SUFFIXES)}, "
                         f"or one {BROWSER_FIXTURES}<name>.browser.json with the browser object. "
+                        f"Use {MEDIA_PREFIX}<name>.media.mjs for browser media, without layout settings. "
                         "Do not use directories, documentation, reports, ordinary JSON resource fixtures or helper data as tests. "
                         "For executable tests omit browser; each browser fixture belongs to one incremental check.",
                 "observation_and_remaining": "nonblank text up to 1000 characters each",

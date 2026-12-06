@@ -9,8 +9,8 @@ case "$(uname -s)" in
     ;;
 esac
 evidence="${ECHO_EVIDENCE:-$PWD/.echo-evidence}"
-mkdir -p "$evidence/checks" "$evidence/junit/"{frontend,frontend-browser,backend-unit,backend-integration}
-rm -f -- "$evidence/junit/"{frontend,frontend-browser,backend-unit,backend-integration}/*.xml \
+mkdir -p "$evidence/checks" "$evidence/junit/"{frontend,frontend-browser,frontend-media,backend-unit,backend-integration}
+rm -f -- "$evidence/junit/"{frontend,frontend-browser,frontend-media,backend-unit,backend-integration}/*.xml \
   "$evidence/checks/"{eslint,jest}.json \
   frontend/reports/jest.xml backend/target/{surefire-reports,failsafe-reports}/TEST-*.xml
 : > "$evidence/checks.tsv"
@@ -49,6 +49,9 @@ run jest front run test:ci -- --json --outputFile="$evidence/checks/jest.json"
 run web front run build:web
 if compgen -G 'frontend/tests/independent/fixtures/*.browser.json' > /dev/null; then
   run browser python tools/harness/browser_check.py "$evidence/junit/frontend-browser/layout.xml"
+fi
+if compgen -G 'frontend/tests/independent/media/*.media.mjs' > /dev/null; then
+  run media python tools/harness/media_check.py "$evidence/junit/frontend-media/media.xml"
 fi
 run migration-history migrations "$@"
 run java java_check

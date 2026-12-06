@@ -29,6 +29,18 @@ class LocalLauncherTests(unittest.TestCase):
             local.main()
             return run.call_args_list
 
+    def test_up_provisions_persistent_encryption_key(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(local, "SECRET_DIR", Path(folder)), \
+                patch.dict(os.environ, {}, clear=True), patch("sys.argv", ["local.py", "up"]), \
+                patch.object(local.subprocess, "run") as run:
+            local.main()
+            key = Path(folder) / "encryption-key"
+            first = key.read_text(encoding="ascii")
+            self.assertRegex(first, r"^[0-9a-f]{64}$")
+            self.assertEqual(run.call_args.kwargs["env"]["ECHO_ENCRYPTION_SECRET_FILE"], str(key))
+            local.main()
+            self.assertEqual(key.read_text(encoding="ascii"), first)
+
     def test_normal_up_preserves_original_command(self):
         calls = self.invoke("up")
         self.assertEqual(len(calls), 1)

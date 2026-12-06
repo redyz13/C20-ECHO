@@ -120,6 +120,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
     },
     plugins: [
       'expo-router',
+      'expo-secure-store',
       'expo-dev-client',
       // SDK 56's default Hermes V1 has a documented Reanimated memory regression.
       [

@@ -1,0 +1,20 @@
+services:
+  backend:
+    ports: !reset []
+    environment:
+      ECHO_CLIENT_ORIGINS: http://localhost:34900
+      ECHO_ALLOW_LOOPBACK_HTTP: "true"
+      ECHO_TURN_URL: turn:turn:3478?transport=udp
+  frontend:
+    ports: !reset []
+  turn:
+    entrypoint: [sh, /opt/echo-media-turn]
+    ports: !reset []
+    volumes:
+      - ./tools/harness/media/turn-start.sh:/opt/echo-media-turn:ro
+    secrets:
+      - source: turn_secret
+        target: lab_turn
+networks:
+  presentation:
+    internal: true

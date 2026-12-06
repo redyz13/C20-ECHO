@@ -27,9 +27,14 @@ services:
       ECHO_DB_USER: echo
       ECHO_CLIENT_ORIGINS: ${ECHO_CLIENT_ORIGINS:-http://localhost:${ECHO_FRONTEND_PORT:-3000},http://127.0.0.1:${ECHO_FRONTEND_PORT:-3000}}
       ECHO_ALLOW_LOOPBACK_HTTP: ${ECHO_ALLOW_LOOPBACK_HTTP:-true}
+      ECHO_TURN_URL: ${ECHO_TURN_URL:-turn:localhost:3478?transport=udp}
     secrets:
       - source: db_password
         target: spring.datasource.password
+      - source: encryption_key
+        target: echo.encryption.key
+      - source: turn_secret
+        target: echo.turn.shared-secret
     ports:
       - 127.0.0.1:${ECHO_BACKEND_PORT:-8080}:8080
     depends_on:
@@ -55,6 +60,7 @@ services:
         EXPO_PUBLIC_WS_URL: ${ECHO_PUBLIC_WS_URL:-ws://localhost:${ECHO_BACKEND_PORT:-8080}/ws/signaling}
         EXPO_PUBLIC_BASE_PATH: ${ECHO_PUBLIC_BASE_PATH:-}
         EXPO_PUBLIC_LOCAL_HTTP: ${ECHO_PUBLIC_LOCAL_HTTP:-1}
+        EXPO_PUBLIC_PAGES_LOOPBACK: ${EXPO_PUBLIC_PAGES_LOOPBACK:-0}
     ports:
       - 127.0.0.1:${ECHO_FRONTEND_PORT:-3000}:8080
     depends_on:
@@ -103,3 +109,5 @@ secrets:
     file: ${ECHO_DB_SECRET_FILE:?Run python infra/local.py or provide a local secret file}
   turn_secret:
     file: ${ECHO_TURN_SECRET_FILE:?Run python infra/local.py or provide a local secret file}
+  encryption_key:
+    file: ${ECHO_ENCRYPTION_SECRET_FILE:-./infra/.local/encryption-key}

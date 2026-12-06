@@ -26,7 +26,7 @@ from model import (
     IndependentScopeViolation, Invalid, InvalidSchema, allowed_path, authorize_approval, candidate_key,
     canonical, coverage_additions, coverage_progress, decide, dependencies, digest, enforce_diff, extend_scope,
     browser_fixture, browser_fixture_path, guard_product_claims, incremental_checks, independent, issue_verification,
-    missing_issue_obligations, object_json,
+    media_test_path, missing_issue_obligations, object_json,
     path_authority, plan, repair_progress, replay_observation, require_fields, require_text, scope_keys, snapshot, validate_verdict,
 )
 from repair import quality_failures
@@ -2162,7 +2162,7 @@ class Controller:
             self.status(pull, "failure", "Coverage replay requires a current proposal and an available slot")
             return
         scoped_tests = {path for path in approved["plan"]["independent_scope"]
-                        if path.endswith((".java", ".ts", ".tsx", ".js", ".jsx")) or browser_fixture_path(path)}
+                        if path.endswith((".java", ".ts", ".tsx", ".js", ".jsx")) or browser_fixture_path(path) or media_test_path(path)}
         allowed = {path for path in scoped_tests if path in lineage or path not in tree}
         if inherited := scoped_tests - allowed:
             _, base_files = self.api.tree(pull["base"]["sha"])

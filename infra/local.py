@@ -58,6 +58,7 @@ def main():
         **os.environ,
         "ECHO_DB_SECRET_FILE": str(SECRET_DIR / "db-password"),
         "ECHO_TURN_SECRET_FILE": str(SECRET_DIR / "turn-secret"),
+        "ECHO_ENCRYPTION_SECRET_FILE": str(SECRET_DIR / "encryption-key"),
     }
     command = ["docker", "compose", "--file", str(ROOT / "compose.yaml")]
     if args.pages_origin:
@@ -74,6 +75,7 @@ def main():
             SECRET_DIR.chmod(0o700)
         ensure_secret("db-password")
         ensure_secret("turn-secret")
+        ensure_secret("encryption-key")
 
     operations = {
         "up": ["up", "--build", "--wait", "--wait-timeout", "180"],

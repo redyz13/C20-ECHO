@@ -14,7 +14,7 @@ QUALITY = {
     "install", "lint", "format", "types", "expo", "contract", "web", "branding",
     "compose", "harness", "infra", "migration-history", "java",
 }
-REPORT_RUNNERS = {"frontend": "jest", "frontend-browser": "browser", "backend-unit": "java", "backend-integration": "java"}
+REPORT_RUNNERS = {"frontend": "jest", "frontend-browser": "browser", "frontend-media": "media", "backend-unit": "java", "backend-integration": "java"}
 REPAIRABLE = {"COMPILATION", "TYPE_CHECK", "LINT", "FORMAT", "CONTRACT", "BUILD"}
 BLOCKING = {"INFRASTRUCTURE", "POLICY", "INCONCLUSIVE"}
 ATTRIBUTABLE = {"lint", "types", "jest", "format", "java"}
@@ -42,7 +42,7 @@ INFRASTRUCTURE = re.compile(
 
 
 def category(check, exit_code, log):
-    if check == "browser" and exit_code != 1:
+    if check in {"browser", "media"} and exit_code != 1:
         return "POLICY" if exit_code == 3 else "INFRASTRUCTURE"
     if exit_code >= 125 or INFRASTRUCTURE.search(log):
         return "INFRASTRUCTURE"
@@ -250,6 +250,9 @@ def claim(identifier, category_name, evidence):
             "evidence": evidence, "reference": "Authenticated CI run"}
 
 
+OPTIONAL_QUALITY = {"jest", "browser", "media"}
+
+
 def quality_failures(ci, independent_paths=None, *, implementation_paths=None):
     """Return bounded, trusted descriptions for failures outside ordinary JUnit triage."""
     if ci.get("error"):
@@ -260,19 +263,19 @@ def quality_failures(ci, independent_paths=None, *, implementation_paths=None):
         raise Invalid("Invalid CI check outcomes")
     categories = ci.get("check_failures", {})
     if not isinstance(categories, dict) or any(
-        name not in QUALITY | {"jest", "browser"} or not isinstance(label, str)
+        name not in QUALITY | OPTIONAL_QUALITY or not isinstance(label, str)
         or label not in REPAIRABLE | BLOCKING | {"SUITE_LOAD"} or checks.get(name) in (None, 0)
         for name, label in categories.items()
     ):
         raise Invalid("Invalid CI failure categories")
     failures = []
-    for name in sorted(QUALITY | {"jest", "browser"}):
+    for name in sorted(QUALITY | OPTIONAL_QUALITY):
         code = checks.get(name)
-        if code is None and name in {"jest", "browser"}:
+        if code is None and name in OPTIONAL_QUALITY:
             continue
         if type(code) is not int or not 0 <= code <= 255:
             raise Invalid("Invalid or missing mandatory CI outcome")
-        observed_suite = {"jest": "frontend::", "browser": "frontend-browser::"}.get(name)
+        observed_suite = {"jest": "frontend::", "browser": "frontend-browser::", "media": "frontend-media::"}.get(name)
         if code == 0 or observed_suite and name not in categories and any(
             key.startswith(observed_suite) and case.get("status") in {"failure", "error"}
             for key, case in cases.items()
