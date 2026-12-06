@@ -222,8 +222,26 @@ def require_complete_green_ci(ci):
 def combined_test_failures(ci, quality, owned):
     """Admit only well-attributed test-only technical + assertion failures to triage."""
     failures = [case for case in ci["cases"].values() if case["status"] != "pass"]
-    return bool(quality and failures and not ci.get("report_errors") and not ci.get("error")
-                and all(item["kind"] == "TEST_DEFECT" and item["category"] in {"LINT", "TYPE_CHECK", "FORMAT"}
+    java = next((item for item in quality if item["id"] == "check:java"
+                 and item["category"] == "COMPILATION"), None)
+    java_test_compilation = bool(java and java["kind"] == "TEST_DEFECT" and java.get("files")
+                                 and all(path.startswith("backend/src/test/java/") and path.endswith(".java")
+                                         and independent(path) for path in java["files"])
+                                 and ci.get("check_failures", {}).get("java") == "COMPILATION"
+                                 and ci.get("checks", {}).get("java", 0) != 0)
+    reports = ci.get("report_errors", {})
+    # testCompile can prevent both Maven reports from being produced. Never accept
+    # missing/invalid evidence or an absent report unrelated to that compilation.
+    if reports and not (java_test_compilation
+                        and set(reports) <= {"backend-unit", "backend-integration"}
+                        and all(status == "NOT_EXECUTED" for status in reports.values())
+                        and not any(name.startswith(tuple(suite + "::" for suite in reports))
+                                    for name in ci["cases"])):
+        return False
+    return bool(quality and failures and not ci.get("error")
+                and all(item["kind"] == "TEST_DEFECT"
+                        and (item["category"] in {"LINT", "TYPE_CHECK", "FORMAT"}
+                             or item is java and java_test_compilation)
                         and item.get("files") and set(item["files"]) <= owned for item in quality)
                 and all(case["status"] in {"failure", "error"} and case.get("file") in owned for case in failures))
 
@@ -242,6 +260,14 @@ def combined_repair_progress(before, after, targets):
         raise Invalid("Combined repair requires complete passing replay and every prior execution")
     if not preserves_repair_executions(before, after):
         raise Invalid("Combined repair changed prior execution identity or verification evidence")
+    if before.get("check_failures", {}).get("java") == "COMPILATION":
+        loaded = {case.get("file") for case in after["cases"].values() if case["status"] == "pass"}
+        required = set(before.get("technical", {}).get("java", {}).get("files", []))
+        if not required <= loaded:
+            raise Invalid("Combined repair must execute the formerly uncompilable independent tests")
+        for suite in before.get("report_errors", {}):
+            if not any(name.startswith(suite + "::") for name in after["cases"]):
+                raise Invalid("Combined repair must execute the previously unavailable suite")
     return sorted(targets)
 
 
