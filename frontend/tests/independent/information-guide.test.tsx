@@ -13,8 +13,8 @@ function TestProviders({ children }: PropsWithChildren) {
   return <PaperProvider theme={theme}>{children}</PaperProvider>;
 }
 
-it('[IV_2_3c355bb96561906a] [RNF_L_3] explains service use, data processing, and current limits without collecting consent', () => {
-  render(<InformationNotice />, { wrapper: TestProviders });
+it('[IV_2_3c355bb96561906a] [RNF_L_3] explains service use, data processing, and current limits without collecting consent', async () => {
+  await render(<InformationNotice />, { wrapper: TestProviders });
 
   expect(
     screen.getByText(
@@ -37,8 +37,8 @@ it('[IV_2_3c355bb96561906a] [RNF_L_3] explains service use, data processing, and
   expect(screen.queryByRole('button', { name: /consenso/i })).toBeNull();
 });
 
-it('[IV_2_ece95a556063bb49] [RNF_PA_1] provides an accessible guide with privacy, limits, and reusable workflow sections', () => {
-  render(<GuidePage />, { wrapper: TestProviders });
+it('[IV_2_ece95a556063bb49] [RNF_PA_1] provides an accessible guide with privacy, limits, and reusable workflow sections', async () => {
+  await render(<GuidePage />, { wrapper: TestProviders });
 
   expect(screen.getByRole('button', { name: 'Pagina iniziale' })).toBeTruthy();
 
@@ -62,7 +62,7 @@ it('[IV_2_ece95a556063bb49] [RNF_PA_1] provides an accessible guide with privacy
   ).toBeTruthy();
   expect(
     screen.getByText(
-      /non sostituisce un aiuto professionale e non è un servizio di emergenza\./,
+      /non sostituisce un aiuto professionale e non è un servizio di emergenza\./i,
     ),
   ).toBeTruthy();
   expect(

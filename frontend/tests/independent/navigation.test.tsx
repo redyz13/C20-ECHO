@@ -13,11 +13,13 @@ jest.mock('expo-router', () => ({
   usePathname: jest.fn(),
 }));
 
-const navigationCases: Array<{
+type NavigationCase = {
   role: EchoRole;
   pathname: string;
   links: string[];
-}> = [
+};
+
+const navigationCases: NavigationCase[] = [
   {
     role: 'caller',
     pathname: '/caller/',
@@ -46,10 +48,10 @@ function TestProviders({ children }: PropsWithChildren) {
 
 it.each(navigationCases)(
   '[IV_2_ece95a556063bb49] [RNF_PA_1] $role navigation exposes its labeled destinations',
-  ({ role, pathname, links }) => {
+  async ({ role, pathname, links }) => {
     jest.mocked(usePathname).mockReturnValue(pathname);
 
-    render(<RoleNavigation role={role} />, { wrapper: TestProviders });
+    await render(<RoleNavigation role={role} />, { wrapper: TestProviders });
 
     const navigation = screen.getByLabelText(`Navigazione ${role}`);
     expect(within(navigation).getAllByRole('link')).toHaveLength(links.length);
@@ -62,10 +64,10 @@ it.each(navigationCases)(
   },
 );
 
-it('[IV_2_ece95a556063bb49] [RNF_PA_1] guest navigation does not expose registered-user destinations', () => {
+it('[IV_2_ece95a556063bb49] [RNF_PA_1] guest navigation does not expose registered-user destinations', async () => {
   jest.mocked(usePathname).mockReturnValue('/guest/');
 
-  render(<RoleNavigation role="guest" />, { wrapper: TestProviders });
+  await render(<RoleNavigation role="guest" />, { wrapper: TestProviders });
 
   const navigation = screen.getByLabelText('Navigazione guest');
   expect(

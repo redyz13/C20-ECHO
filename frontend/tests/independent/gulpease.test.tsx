@@ -81,8 +81,8 @@ function gulpease(text: string) {
 
 it.each(samples)(
   '[IV_2_2e7f42a25aab9c8d] [RNF_U_1] $id is visible and exceeds 80 with deterministic GULPEASE counts',
-  (sample) => {
-    renderSample(sample.owner);
+  async (sample) => {
+    await renderSample(sample.owner);
 
     expect(screen.getByText(sample.text)).toBeTruthy();
 
