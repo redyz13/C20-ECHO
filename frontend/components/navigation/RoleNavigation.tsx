@@ -78,6 +78,7 @@ export function RoleNavigation({ role }: { role: EchoRole }) {
           <Link key={item.href} href={item.href} asChild>
             <Pressable
               accessibilityRole="link"
+              accessibilityLabel={item.label}
               accessibilityState={{ selected }}
               onFocus={() => setFocusedHref(item.href)}
               onBlur={() => setFocusedHref(null)}
