@@ -229,7 +229,7 @@ public class AccessService {
           pendingAccesses.save(pending);
         });
     return new AccessResult(
-        new AccessOutcome("PARENTAL_AUTHORIZATION_REQUIRED", challengeId, null),
+        new AccessOutcome("PARENTAL_AUTHORIZATION_REQUIRED", challengeId, null, null),
         null,
         null,
         bindingValue);
@@ -301,7 +301,8 @@ public class AccessService {
     return transactions.execute(
         status -> {
           Account account = accounts.findByIdentityDigest(subjectDigest).orElse(null);
-          if (account == null) {
+          boolean accountCreated = account == null;
+          if (accountCreated) {
             UUID accountId = UUID.randomUUID();
             account =
                 accounts.save(
@@ -344,7 +345,7 @@ public class AccessService {
                       now,
                       expiresAt));
           return new AccessResult(
-              new AccessOutcome("AUTHENTICATED", null, sessionDto(session)),
+              new AccessOutcome("AUTHENTICATED", null, sessionDto(session), accountCreated),
               token,
               csrfToken,
               null);
@@ -368,7 +369,11 @@ public class AccessService {
         + "\n"
         + identity.role().name()
         + "\n"
-        + identity.ageCategory().name();
+        + identity.ageCategory().name()
+        + "\n"
+        + identity.givenName()
+        + "\n"
+        + identity.familyName();
   }
 
   private static String consentPayload(String version, Instant recordedAt) {
@@ -389,7 +394,8 @@ public class AccessService {
   }
 
   @JsonInclude(JsonInclude.Include.NON_NULL)
-  public record AccessOutcome(String status, UUID accessChallengeId, AccessSession session) {}
+  public record AccessOutcome(
+      String status, UUID accessChallengeId, AccessSession session, Boolean accountCreated) {}
 
   public record AccessSession(
       UUID sessionId,
@@ -402,15 +408,15 @@ public class AccessService {
   public record AccessResult(
       AccessOutcome outcome, String sessionToken, String csrfToken, String pendingBinding) {
     private static AccessResult refused() {
-      return new AccessResult(new AccessOutcome("REFUSED", null, null), null, null, null);
+      return new AccessResult(new AccessOutcome("REFUSED", null, null, null), null, null, null);
     }
 
     private static AccessResult expired() {
-      return new AccessResult(new AccessOutcome("EXPIRED", null, null), null, null, null);
+      return new AccessResult(new AccessOutcome("EXPIRED", null, null, null), null, null, null);
     }
 
     private static AccessResult cancelled() {
-      return new AccessResult(new AccessOutcome("CANCELLED", null, null), null, null, null);
+      return new AccessResult(new AccessOutcome("CANCELLED", null, null, null), null, null, null);
     }
   }
 

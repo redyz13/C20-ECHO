@@ -30,13 +30,24 @@ public interface IdentityProvider {
       String subjectReference,
       Role role,
       AgeCategory ageCategory,
-      LocalDate dateOfBirth) {
+      LocalDate dateOfBirth,
+      String givenName,
+      String familyName) {
+    public AuthenticationResult(
+        boolean authenticated,
+        String subjectReference,
+        Role role,
+        AgeCategory ageCategory,
+        LocalDate dateOfBirth) {
+      this(authenticated, subjectReference, role, ageCategory, dateOfBirth, null, null);
+    }
+
     public AuthenticationResult(
         boolean authenticated, String subjectReference, Role role, AgeCategory ageCategory) {
       this(authenticated, subjectReference, role, ageCategory, syntheticBirthDate(ageCategory));
     }
 
-    private static LocalDate syntheticBirthDate(AgeCategory ageCategory) {
+    static LocalDate syntheticBirthDate(AgeCategory ageCategory) {
       if (ageCategory == null) {
         return null;
       }

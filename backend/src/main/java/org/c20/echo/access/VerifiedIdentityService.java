@@ -30,8 +30,9 @@ public class VerifiedIdentityService {
               if (result == null || !result.authenticated()) {
                 return null;
               }
-              if (result.subjectReference() == null
-                  || result.subjectReference().isBlank()
+              if (!validIdentityText(result.subjectReference())
+                  || !validIdentityText(result.givenName())
+                  || !validIdentityText(result.familyName())
                   || result.role() == null
                   || result.dateOfBirth() == null
                   || result.dateOfBirth().isAfter(LocalDate.now(clock))) {
@@ -48,7 +49,12 @@ public class VerifiedIdentityService {
                 throw new ProviderVerificationException();
               }
               return new VerifiedIdentity(
-                  result.subjectReference(), result.role(), verifiedCategory, result.dateOfBirth());
+                  result.subjectReference(),
+                  result.role(),
+                  verifiedCategory,
+                  result.dateOfBirth(),
+                  result.givenName(),
+                  result.familyName());
             });
   }
 
@@ -77,18 +83,17 @@ public class VerifiedIdentityService {
         .thenApply(result -> result != null && result.qualified());
   }
 
+  private static boolean validIdentityText(String value) {
+    return value != null && !value.isBlank() && !value.contains("\n") && !value.contains("\r");
+  }
+
   public record VerifiedIdentity(
       String subjectReference,
       IdentityProvider.Role role,
       IdentityProvider.AgeCategory ageCategory,
-      LocalDate dateOfBirth) {
-    public VerifiedIdentity(
-        String subjectReference,
-        IdentityProvider.Role role,
-        IdentityProvider.AgeCategory ageCategory) {
-      this(subjectReference, role, ageCategory, null);
-    }
-  }
+      LocalDate dateOfBirth,
+      String givenName,
+      String familyName) {}
 
   public static final class ProviderVerificationException extends RuntimeException {
     private ProviderVerificationException() {

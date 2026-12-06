@@ -352,6 +352,10 @@ export type AccessOutcome = {
     status: 'AUTHENTICATED' | 'PARENTAL_AUTHORIZATION_REQUIRED' | 'REFUSED' | 'CANCELLED' | 'EXPIRED';
     accessChallengeId?: string;
     session?: AccessSession;
+    /**
+     * Present on AUTHENTICATED ordinary access outcomes only. True when this admission created a new account; false when it reused an existing account. Omitted on all other outcomes.
+     */
+    accountCreated?: boolean;
 };
 
 export type QualificationVerificationOutcome = {

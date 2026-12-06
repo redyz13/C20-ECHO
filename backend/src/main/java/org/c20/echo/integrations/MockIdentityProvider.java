@@ -27,7 +27,13 @@ final class MockIdentityProvider implements IdentityProvider {
         settings.identityAuthentication(),
         () ->
             new AuthenticationResult(
-                true, "simulated-subject", settings.identityRole(), settings.identityAgeCategory()),
+                true,
+                "simulated-subject",
+                settings.identityRole(),
+                settings.identityAgeCategory(),
+                AuthenticationResult.syntheticBirthDate(settings.identityAgeCategory()),
+                "SimulatedGiven",
+                "SimulatedFamily"),
         () ->
             new AuthenticationResult(
                 false, "", settings.identityRole(), settings.identityAgeCategory(), null));

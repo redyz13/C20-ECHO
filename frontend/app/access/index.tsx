@@ -2,7 +2,13 @@ import Constants from 'expo-constants';
 import { Link, router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ScrollView, StyleSheet, View } from 'react-native';
-import { Checkbox, RadioButton, Text } from 'react-native-paper';
+import {
+  Checkbox,
+  Dialog,
+  Portal,
+  RadioButton,
+  Text,
+} from 'react-native-paper';
 import { InformationNotice } from '../../components/access/InformationNotice';
 import { AppButton } from '../../components/ui/AppButton';
 import { StatusBanner } from '../../components/ui/StatusBanner';
@@ -63,6 +69,9 @@ export default function AccessInformation() {
   const [informationRetry, setInformationRetry] = useState(0);
   const [challengeId, setChallengeId] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const [parentalFailure, setParentalFailure] = useState<string>();
+  const [registeredRole, setRegisteredRole] =
+    useState<NonNullable<AccessOutcome['session']>['role']>();
   const [message, setMessage] = useState<string>();
   const [messageTone, setMessageTone] = useState<
     'information' | 'error' | 'success'
@@ -101,7 +110,10 @@ export default function AccessInformation() {
     };
   }, [informationRetry]);
 
-  function completeAccess(outcome: AccessOutcome) {
+  function completeAccess(
+    outcome: AccessOutcome,
+    source: 'identity' | 'parental',
+  ) {
     if (outcome.status === 'PARENTAL_AUTHORIZATION_REQUIRED') {
       setChallengeId(outcome.accessChallengeId);
       setMessage('È necessaria l’autorizzazione di un genitore o tutore.');
@@ -111,18 +123,33 @@ export default function AccessInformation() {
     if (outcome.status === 'AUTHENTICATED' && outcome.session) {
       setChallengeId(undefined);
       setMessageTone('success');
-      setMessage('Accesso verificato. Apertura dell’area personale.');
-      routeForRole(outcome.session.role);
+      if (outcome.accountCreated === true) {
+        setRegisteredRole(outcome.session.role);
+      } else {
+        setMessage('Accesso verificato. Apertura dell’area personale.');
+        routeForRole(outcome.session.role);
+      }
       return;
     }
     setChallengeId(undefined);
+    if (
+      source === 'parental' &&
+      (outcome.status === 'REFUSED' || outcome.status === 'EXPIRED')
+    ) {
+      setParentalFailure(
+        outcome.status === 'EXPIRED'
+          ? 'L’autorizzazione del genitore o tutore è scaduta. Non puoi completare la registrazione.'
+          : 'Senza l’autorizzazione del genitore o tutore non puoi completare la registrazione.',
+      );
+      return;
+    }
     setMessageTone('error');
     setMessage(
       outcome.status === 'CANCELLED'
-        ? 'Autenticazione annullata. Non è stata aperta una sessione.'
+        ? 'Autenticazione SPID/CIE annullata. Non è stata aperta una sessione.'
         : outcome.status === 'EXPIRED'
           ? 'La richiesta di autorizzazione è scaduta. Torna all’inizio e riprova.'
-          : 'Accesso non possibile. Se hai meno di 14 anni, consulta le risorse informative per i minorenni e i servizi del tuo territorio. Nessun account o sessione è stato creato.',
+          : 'Accesso SPID/CIE non riuscito: autenticazione rifiutata o dati verificati non compatibili con il percorso scelto. Se hai meno di 14 anni, consulta il Telefono Azzurro su azzurro.it o i servizi per i minorenni del tuo territorio. Nessuna nuova sessione è stata aperta.',
     );
   }
 
@@ -157,12 +184,12 @@ export default function AccessInformation() {
         body: request,
         throwOnError: true,
       });
-      completeAccess(data);
+      completeAccess(data, 'identity');
     } catch {
       setMessage(
         isPagesLoopback()
           ? 'Il browser non consente l’accesso al servizio locale. Abilita l’autorizzazione alla rete locale per questo sito tramite le normali impostazioni del browser, poi riprova. Non disattivare le protezioni del browser.'
-          : 'Autenticazione non riuscita o annullata. Non è stata aperta una sessione; puoi riprovare.',
+          : 'Autenticazione SPID/CIE non riuscita o annullata. Non è stata aperta una sessione; puoi riprovare.',
       );
       setMessageTone('error');
     } finally {
@@ -181,7 +208,7 @@ export default function AccessInformation() {
         body: { accessChallengeId: challengeId },
         throwOnError: true,
       });
-      completeAccess(data);
+      completeAccess(data, 'parental');
     } catch {
       setChallengeId(undefined);
       setMessage(
@@ -285,6 +312,53 @@ export default function AccessInformation() {
           Riprova il collegamento al servizio locale
         </AppButton>
       ) : null}
+      <Portal>
+        <Dialog
+          visible={registeredRole !== undefined}
+          dismissable={false}
+          dismissableBackButton={false}
+        >
+          <Dialog.Title>Registrazione completata</Dialog.Title>
+          <Dialog.Content>
+            <Text>
+              La registrazione è riuscita. Puoi accedere alla tua area
+              personale.
+            </Text>
+          </Dialog.Content>
+          <Dialog.Actions>
+            <AppButton
+              onPress={() => {
+                if (registeredRole !== undefined) {
+                  setRegisteredRole(undefined);
+                  routeForRole(registeredRole);
+                }
+              }}
+            >
+              Accedi all’area personale
+            </AppButton>
+          </Dialog.Actions>
+        </Dialog>
+        <Dialog
+          visible={parentalFailure !== undefined}
+          dismissable={false}
+          dismissableBackButton={false}
+        >
+          <Dialog.Title>Registrazione non completata</Dialog.Title>
+          <Dialog.Content>
+            <Text>{parentalFailure}</Text>
+          </Dialog.Content>
+          <Dialog.Actions>
+            <AppButton
+              onPress={() => {
+                setParentalFailure(undefined);
+                router.replace('/');
+              }}
+            >
+              Torna alla pagina iniziale
+            </AppButton>
+          </Dialog.Actions>
+        </Dialog>
+      </Portal>
       <Link href="/" asChild>
         <AppButton kind="secondary">Pagina iniziale</AppButton>
       </Link>
