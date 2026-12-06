@@ -15,7 +15,7 @@ CREATE INDEX ix_notifications_active_recipient_created
 
 CREATE TABLE echo.audit_events (
   id UUID PRIMARY KEY,
-  actor_reference CHAR(64) NOT NULL,
+  actor_reference VARCHAR(64) NOT NULL,
   operation VARCHAR(40) NOT NULL,
   resource_type VARCHAR(40) NOT NULL,
   resource_id UUID NOT NULL,

@@ -7,7 +7,8 @@ public interface EmergencyHandoverProvider {
 
   enum Status {
     CONFIRMED,
-    PENDING
+    PENDING,
+    ERROR
   }
 
   record HandoverResult(Status status) {}

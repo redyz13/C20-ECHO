@@ -6,7 +6,8 @@ import java.util.UUID;
 public interface SessionStateEventPublisher {
   void publish(SessionStateEvent event);
 
-  record SessionStateEvent(UUID sessionId, State previousState, State currentState, Instant occurredAt) {}
+  record SessionStateEvent(
+      UUID sessionId, State previousState, State currentState, Instant occurredAt) {}
 
   enum State {
     ACTIVE,

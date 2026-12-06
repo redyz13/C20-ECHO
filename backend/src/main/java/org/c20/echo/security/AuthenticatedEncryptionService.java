@@ -79,7 +79,13 @@ public final class AuthenticatedEncryptionService {
   }
 
   private byte[] associatedData(String recordId, Purpose purpose) {
-    return (FORMAT_VERSION + "\u0000" + keyVersion + "\u0000" + recordId + "\u0000" + purpose.name())
+    return (FORMAT_VERSION
+            + "\u0000"
+            + keyVersion
+            + "\u0000"
+            + recordId
+            + "\u0000"
+            + purpose.name())
         .getBytes(StandardCharsets.UTF_8);
   }
 

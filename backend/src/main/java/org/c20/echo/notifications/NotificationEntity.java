@@ -10,8 +10,7 @@ import java.util.UUID;
 @Entity
 @Table(schema = "echo", name = "notifications")
 public class NotificationEntity {
-  @Id
-  private UUID id;
+  @Id private UUID id;
 
   @Column(name = "recipient_id", nullable = false, length = 200)
   private String recipientId;

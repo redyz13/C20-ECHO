@@ -10,8 +10,7 @@ import java.util.UUID;
 @Entity
 @Table(schema = "echo", name = "audit_events")
 public class AuditEntity {
-  @Id
-  private UUID id;
+  @Id private UUID id;
 
   @Column(name = "actor_reference", nullable = false, length = 64)
   private String actorReference;

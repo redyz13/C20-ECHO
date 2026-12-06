@@ -27,6 +27,10 @@ public class AuditService {
     if (operation == null || resourceType == null || resourceId == null) {
       throw new IllegalArgumentException("Audit metadata is required");
     }
+    requireOperationAuthority(operation);
+    if (!matchesResourceType(operation, resourceType)) {
+      throw new IllegalArgumentException("Audit resource type does not match the operation");
+    }
     String actorReference = actorReference(SecurityConfiguration.requireActor());
     repository.save(
         new AuditEntity(
@@ -62,6 +66,27 @@ public class AuditService {
     } catch (NoSuchAlgorithmException exception) {
       throw new IllegalStateException("Audit actor pseudonymization is unavailable");
     }
+  }
+
+  private static void requireOperationAuthority(Operation operation) {
+    switch (operation) {
+      case CONTACT_DISCLOSURE ->
+          SecurityConfiguration.requireAnyAuthority(
+              "ROLE_CALLER", "ROLE_HELPER", "ROLE_SUPERVISOR");
+      case QUALIFICATION_READ, QUALIFICATION_UPDATE, FALLBACK_REPORT_REVIEW ->
+          SecurityConfiguration.requireAnyAuthority("ROLE_SUPERVISOR");
+      case HANDOVER -> SecurityConfiguration.requireAnyAuthority("ROLE_HELPER", "ROLE_SUPERVISOR");
+    }
+  }
+
+  private static boolean matchesResourceType(Operation operation, ResourceType resourceType) {
+    return switch (operation) {
+      case CONTACT_DISCLOSURE -> resourceType == ResourceType.HELPER;
+      case QUALIFICATION_READ, QUALIFICATION_UPDATE ->
+          resourceType == ResourceType.QUALIFICATION || resourceType == ResourceType.HELPER;
+      case HANDOVER -> resourceType == ResourceType.ESCALATION;
+      case FALLBACK_REPORT_REVIEW -> resourceType == ResourceType.FALLBACK_REPORT;
+    };
   }
 
   public enum Operation {

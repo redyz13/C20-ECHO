@@ -1,17 +1,21 @@
 package org.c20.echo.config;
 
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
 import java.time.Clock;
 import java.util.List;
-import org.springframework.security.authentication.AnonymousAuthenticationToken;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.access.AccessDeniedException;
+import java.util.UUID;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -68,6 +72,7 @@ public class SecurityConfiguration {
     source.registerCorsConfiguration("/api/v1/**", apiCors);
 
     return http.cors(configurer -> configurer.configurationSource(source))
+        .csrf(AbstractHttpConfigurer::disable)
         .httpBasic(AbstractHttpConfigurer::disable)
         .formLogin(AbstractHttpConfigurer::disable)
         .logout(AbstractHttpConfigurer::disable)
@@ -79,23 +84,52 @@ public class SecurityConfiguration {
                 requests
                     .requestMatchers(HttpMethod.GET, "/actuator/health")
                     .permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/v1/access/information")
-                .permitAll()
-                .requestMatchers(HttpMethod.POST, "/api/v1/access/ordinary")
-                .permitAll()
-                .requestMatchers(HttpMethod.POST, "/api/v1/access/parental-authorization")
-                .permitAll()
-                .requestMatchers(HttpMethod.POST, "/api/v1/sap/admissions")
-                .permitAll()
-                .requestMatchers("/api/v1/**")
-                .authenticated()
-                .anyRequest()
-                .denyAll())
+                    .requestMatchers(HttpMethod.GET, "/api/v1/access/information")
+                    .permitAll()
+                    .requestMatchers(HttpMethod.POST, "/api/v1/access/ordinary")
+                    .permitAll()
+                    .requestMatchers(HttpMethod.POST, "/api/v1/access/parental-authorization")
+                    .permitAll()
+                    .requestMatchers(HttpMethod.POST, "/api/v1/sap/admissions")
+                    .permitAll()
+                    .requestMatchers("/api/v1/**")
+                    .authenticated()
+                    .anyRequest()
+                    .denyAll())
+        .exceptionHandling(
+            exceptions ->
+                exceptions
+                    .authenticationEntryPoint(
+                        (request, response, failure) -> {
+                          boolean apiRequest = request.getRequestURI().startsWith("/api/v1/");
+                          writeError(
+                              response,
+                              apiRequest
+                                  ? HttpServletResponse.SC_UNAUTHORIZED
+                                  : HttpServletResponse.SC_FORBIDDEN,
+                              apiRequest ? "AUTHENTICATION_REQUIRED" : "ACCESS_DENIED");
+                        })
+                    .accessDeniedHandler(
+                        (request, response, failure) ->
+                            writeError(
+                                response, HttpServletResponse.SC_FORBIDDEN, "ACCESS_DENIED")))
         .build();
+  }
+
+  private static void writeError(HttpServletResponse response, int status, String code)
+      throws IOException {
+    response.setStatus(status);
+    response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+    response.setCharacterEncoding("UTF-8");
+    response
+        .getWriter()
+        .write("{\"code\":\"" + code + "\",\"correlationId\":\"" + UUID.randomUUID() + "\"}");
   }
 
   @Bean
   Clock applicationClock() {
     return Clock.systemUTC();
   }
+
+  public record ErrorResponse(String code, String correlationId) {}
 }

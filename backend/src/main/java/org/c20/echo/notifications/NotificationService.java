@@ -19,10 +19,7 @@ public class NotificationService {
 
   @Transactional
   public void deliver(
-      String recipientId,
-      UUID eventKey,
-      NotificationResponse.Type type,
-      String resourceId) {
+      String recipientId, UUID eventKey, NotificationResponse.Type type, String resourceId) {
     if (recipientId == null || recipientId.isBlank() || recipientId.length() > 200) {
       throw new IllegalArgumentException("Invalid notification recipient");
     }
@@ -30,12 +27,7 @@ public class NotificationService {
       throw new IllegalArgumentException("Invalid notification event");
     }
     repository.insertIfAbsent(
-        UUID.randomUUID(),
-        recipientId,
-        eventKey,
-        type.name(),
-        resourceId,
-        clock.instant());
+        UUID.randomUUID(), recipientId, eventKey, type.name(), resourceId, clock.instant());
   }
 
   @Transactional(readOnly = true)
@@ -59,7 +51,6 @@ public class NotificationService {
     if (notificationId == null) {
       throw new IllegalArgumentException("Notification ID is required");
     }
-    repository.withdraw(
-        notificationId, SecurityConfiguration.requireActor(), clock.instant());
+    repository.withdraw(notificationId, SecurityConfiguration.requireActor(), clock.instant());
   }
 }
