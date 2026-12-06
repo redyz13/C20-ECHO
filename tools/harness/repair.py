@@ -160,28 +160,64 @@ def spotless_paths(log, root):
     return paths if len(paths) == len(set(paths)) == count else []
 
 
+# Restrict missing-module attribution to a direct, relative import in the failed
+# independent suite, independently corroborated by the complete tsc diagnostic.
+def relative_import_failure(folder, root, path, source, message):
+    if not isinstance(message, str):
+        return False
+    matches = re.findall(
+        r"(?m)^\s*Cannot find module '((?:\.\.?/)+[A-Za-z0-9_./-]+)' from '([^'\n]+)'\s*$", message
+    )
+    if len(matches) != 1:
+        return False
+    specifier, importer = matches[0]
+    if diagnostic_path(importer, root, "frontend") != path:
+        return False
+    if not re.search(r"\bfrom\s+(['\"])" + re.escape(specifier) + r"\1", source):
+        return False
+    log, complete = check_log(folder, "types")
+    if not complete:
+        return False
+    for line in log.splitlines():
+        match = re.fullmatch(
+            r"(.+?)\([1-9]\d*,[1-9]\d*\):\s*error TS2307: Cannot find module '([^']+)' or its corresponding type declarations\.",
+            line,
+        )
+        if match and match[2] == specifier and diagnostic_path(match[1], root, "frontend") == path:
+            return True
+    return False
+
+
 def jest_details(folder, root):
     report = runner_json(folder, "jest.json")
     failed = [suite for suite in report["testResults"] if suite["status"] == "failed"]
     executions = report["numTotalTests"]
     if not failed or len(failed) != report["numRuntimeErrorTestSuites"] or type(executions) is not int or executions < 0:
         return {}
-    paths = []
+    paths, causes = [], set()
     for suite in failed:
         message = suite.get("message", "")
-        if (suite["assertionResults"] or not re.search(r"TurboModuleRegistry.*\bDevMenu\b", message, re.S)
-                or not re.search(r"could not be found|not found", message, re.I)):
+        if suite["assertionResults"]:
             return {}
         path = diagnostic_path(suite["name"], root, "frontend")
         if not independent(path):
             return {}
         file = root / path
-        if file.resolve() != file or not file.is_file() or file.stat().st_size > 125_000 or not re.search(
-            r"\bjest\.mock\(\s*['\"]react-native['\"]\s*[,)]", file.read_text(encoding="utf-8")
-        ):
+        if file.resolve() != file or not file.is_file() or file.stat().st_size > 125_000:
+            return {}
+        source = file.read_text(encoding="utf-8")
+        if (re.search(r"TurboModuleRegistry.*\bDevMenu\b", message, re.S)
+                and re.search(r"could not be found|not found", message, re.I)
+                and re.search(r"\bjest\.mock\(\s*['\"]react-native['\"]\s*[,)]", source)):
+            causes.add("NATIVE_MODULE_MOCK")
+        elif relative_import_failure(folder, root, path, source, message):
+            causes.add("DIRECT_RELATIVE_IMPORT")
+        else:
             return {}
         paths.append(path)
-    return {"files": sorted(set(paths)), "cause": "NATIVE_MODULE_MOCK", "executions": executions}
+    if len(causes) != 1 or len(paths) != len(set(paths)):
+        return {}
+    return {"files": sorted(paths), "cause": causes.pop(), "executions": executions}
 
 
 def technical_details(folder, checks, root):
@@ -296,11 +332,13 @@ def quality_failures(ci, independent_paths=None, *, implementation_paths=None):
             files = {java_format_path(path) if format_check and name == "java" else check_path(path) for path in files}
             test_files = {path for path in files if independent(path)}
             if test_files and test_files == files and independent_paths is not None and files <= independent_paths and (
-                label != "SUITE_LOAD" or name == "jest" and detail.get("cause") == "NATIVE_MODULE_MOCK"
+                label != "SUITE_LOAD" or name == "jest" and detail.get("cause") in {"NATIVE_MODULE_MOCK", "DIRECT_RELATIVE_IMPORT"}
             ):
                 failure.update(kind="TEST_DEFECT", files=sorted(files))
                 if label == "SUITE_LOAD":
-                    failure["evidence"] = "The suite failed before assertions: a whole-module react-native mock and a missing DevMenu TurboModule."
+                    failure["evidence"] = ("The suite failed before assertions: a direct relative import is unresolved by both Jest and TypeScript."
+                                           if detail.get("cause") == "DIRECT_RELATIVE_IMPORT" else
+                                           "The suite failed before assertions: a whole-module react-native mock and a missing DevMenu TurboModule.")
             elif format_check:
                 if files and not test_files and implementation_paths is not None and files <= implementation_paths:
                     failure["files"] = sorted(files)

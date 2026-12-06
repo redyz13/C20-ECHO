@@ -110,7 +110,7 @@ def collect(folder, technical=None):
     details = technical_details(folder, raw, Path.cwd())
     if "lint" in details and categories.get("lint") == "INCONCLUSIVE":
         categories["lint"] = "LINT"
-    if details.get("jest", {}).get("cause") == "NATIVE_MODULE_MOCK" and categories.get("jest") != "INFRASTRUCTURE":
+    if details.get("jest", {}).get("cause") in {"NATIVE_MODULE_MOCK", "DIRECT_RELATIVE_IMPORT"} and categories.get("jest") != "INFRASTRUCTURE":
         categories["jest"] = "SUITE_LOAD"
     elif raw["jest"] and "Test suite failed to run" in check_log(folder, "jest")[0] and categories.get("jest") == "INCONCLUSIVE":
         details["jest"] = {"files": [], "cause": "UNATTRIBUTED_SUITE_LOAD"}

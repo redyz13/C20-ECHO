@@ -1795,6 +1795,81 @@ class ControllerFlowTests(unittest.TestCase):
         self.assertEqual(len(self.api.pushes), 2)
         self.assertEqual(self.api.trees[self.api.pushes[-1]][TEST], REPAIRED)
 
+    def test_human_technical_recovery_of_unexecuted_java_is_bounded_and_audited(self):
+        java = "backend/src/test/java/org/c20/echo/independent/CompileTest.java"
+        hidden = "backend/src/test/java/org/c20/echo/independent/HiddenTest.java"
+        original = {TEST: ORIGINAL, java: "class CompileTest {}\n", hidden: "class HiddenTest {}\n"}
+        replacement = {TEST: REPAIRED, java: "class CompileTest { int fixed; }\n", hidden: "class HiddenTest { int fixed; }\n"}
+        # Build the plan through the real planner response validation, using the existing fixture.
+        self.responses["planner"] = {
+            "schema": 1, "status": "READY_FOR_APPROVAL", "summary": "Sample",
+            "references": ["TC_2.3"], "scope": [APPLICATION], "independent_scope": list(original),
+            "implementation": ["Implement the approved path"], "acceptance": ["Observe the prescribed case"],
+            "verification": "Use controlled synthetic fixtures", "cases": ["TC_2.3"],
+            "risk": ["Check preservation of the oracle"], "incremental_checks": [],
+        }
+        controller = self.controller()
+        controller.reconcile(7)
+        approved = next(event["value"] for _, event in controller.records(7, controller.comments(7)) if event["kind"] == "plan")
+        self.api.comment(7, PM, f"/echo approve {approved['hash']}")
+        controller.reconcile(7)
+        self.api.add_pull()
+        self.api.add_ci({"implementation-case": case("pass", APPLICATION, ())})
+        self.responses["tester"] = {"files": original}
+        controller.reconcile(7)
+        self.assertEqual(len(self.api.pushes), 1)
+        previous = {"frontend::existing::existing": case("pass", "frontend/tests/bootstrap/home.test.tsx", ())}
+        self.api.add_ci(previous, green=False, evidence={
+            "checks": {**dict.fromkeys(control.QUALITY | {"jest"}, 0), "java": 1, "jest": 1, "types": 2},
+            "check_failures": {"java": "COMPILATION", "jest": "SUITE_LOAD", "types": "TYPE_CHECK"},
+            "technical": {"java": {"files": [java]}, "jest": {"files": [TEST], "cause": "DIRECT_RELATIVE_IMPORT"},
+                          "types": {"files": [TEST]}},
+            "report_errors": {"backend-unit": "NOT_EXECUTED", "backend-integration": "NOT_EXECUTED"},
+        })
+        ci = controller.ci(self.api.pull)
+        claims = control.quality_failures(ci, set(original))
+        tree = {path: {"mode": "100644"} for path in original}
+        changes = [{"filename": path, "status": "added"} for path in original]
+        plan = approved["plan"]
+        self.assertEqual(control.human_technical_recovery_paths(ci, claims, plan, tree, changes, replacement), set(original))
+        for altered, paths, modified_tree, modified_changes in (
+            ({**ci, "report_errors": {"backend-unit": "INVALID", "backend-integration": "NOT_EXECUTED"}}, replacement, tree, changes),
+            ({**ci, "cases": {**previous, "backend-unit::hidden::hidden": case("pass", hidden)}}, replacement, tree, changes),
+            (ci, {**replacement, "backend/src/test/java/org/c20/echo/independent/OutsideTest.java": "x"}, tree, changes),
+            (ci, {TEST: REPAIRED, hidden: replacement[hidden]}, tree, changes),
+            (ci, replacement, {**tree, hidden: {"mode": "120000"}}, changes),
+            (ci, replacement, tree, [entry for entry in changes if entry["filename"] != hidden]),
+        ):
+            with self.assertRaises(control.Invalid):
+                control.human_technical_recovery_paths(altered, claims, plan, modified_tree, modified_changes, paths)
+        self.api.comment(7, TM, f"/echo recover-tests {approved['hash']} {ci['head']} current\n```json\n{json.dumps({'files': replacement})}\n```")
+        self.responses["test-repair-auditor"] = {"verdict": "PASS", "references": [SPEC], "evidence": "Preserved the oracle."}
+        with tempfile.TemporaryDirectory() as output, contextlib.redirect_stdout(StringIO()):
+            folder = Path(output)
+            before = list(self.invocations)
+            controller.reconcile(7, preview=folder / "proposal.json")
+            proposal = json.loads((folder / "proposal.json").read_text(encoding="utf-8"))
+            self.assertEqual(proposal["human_unexecuted_files"], [hidden])
+            self.assertEqual(proposal["files"], replacement)
+            self.assertEqual(self.invocations, before)
+            self.assertEqual(len(self.api.pushes), 1)
+            after = {"schema": 1, "green": True, "sha": proposal["tested"], "head": proposal["head"], "base": proposal["base"],
+                     "run_id": "50", "attempt": "1", "checks": dict.fromkeys(control.QUALITY | {"jest"}, 0),
+                     "cases": {**previous, "frontend::test::acceptance": case("pass", TEST),
+                               "backend-unit::CompileTest::compile": case("pass", java),
+                               "backend-integration::Other::integration": case("pass", APPLICATION, ())}}
+            (folder / "evidence.json").write_text(json.dumps(after), encoding="utf-8")
+            with self.assertRaisesRegex(control.Invalid, "execute every repaired file"):
+                controller.reconcile(7, result=folder)
+            self.assertNotIn("test-repair-auditor", self.invocations)
+            after["cases"]["backend-unit::HiddenTest::hidden"] = case("pass", hidden)
+            (folder / "evidence.json").write_text(json.dumps(after), encoding="utf-8")
+            controller.reconcile(7, result=folder)
+        self.assertEqual(self.invocations.count("test-repair-auditor"), 1)
+        self.assertEqual(len(self.api.pushes), 2)
+        for path, content in replacement.items():
+            self.assertEqual(self.api.trees[self.api.pushes[-1]][path], content)
+
     def test_spotless_independent_file_uses_formatter_without_new_tester_and_keeps_audit(self):
         test = "backend/src/test/java/org/c20/echo/independent/ExternalServicesFactoryTest.java"
         formatted = "class ExternalServicesFactoryTest {}\n"

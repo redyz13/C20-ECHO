@@ -159,6 +159,8 @@ def audit_context(approved, proposal, material, before, after, resolved, technic
         })
     if human := proposal.get("human_recovery"):
         previous["human_recovery"] = human
+    if extra := proposal.get("human_unexecuted_files"):
+        previous["human_unexecuted_files"] = extra
     if feedback := proposal.get("replay_feedback"):
         previous["rejected_replays"].append(feedback)
     if revision := proposal.get("verification_revision"):
@@ -217,6 +219,40 @@ def require_complete_green_ci(ci):
             or any(not isinstance(item, dict) or item.get("status") != "pass" for item in cases.values())
             or any(ci.get(key) for key in ("check_failures", "report_errors", "error"))):
         raise Invalid("CI success requires complete passing quality and test evidence")
+
+
+def human_technical_recovery_paths(ci, targets, plan, tree, changes, submitted):
+    """Allow a maintainer to repair signed new Java tests hidden by testCompile.
+
+    This is not a new automatic attribution: additional files are explicitly
+    selected by the human, belong to the approved independent scope, and must
+    have been published on this PR. No observed test can enter as an extra.
+    """
+    required = {path for claim in targets for path in claim["files"]}
+    requested = set(submitted)
+    extra = requested - required
+    if not extra:
+        return required
+    suites = {"backend-unit", "backend-integration"}
+    java = next((claim for claim in targets if claim["id"] == "check:java"), None)
+    added = {change["filename"] for change in changes if change.get("status") == "added"}
+    if (not required <= requested or ci.get("error") or not java
+            or java["category"] != "COMPILATION" or java["kind"] != "TEST_DEFECT"
+            or not java["files"] or not all(path.startswith("backend/src/test/java/") and independent(path)
+                                           and path.endswith(".java") for path in java["files"])
+            or ci.get("check_failures", {}).get("java") != "COMPILATION"
+            or not ci.get("checks", {}).get("java")
+            or ci.get("report_errors") != dict.fromkeys(suites, "NOT_EXECUTED")
+            or any(key.startswith(("backend-unit::", "backend-integration::"))
+                   or case.get("status") != "pass" or case.get("file") in extra
+                   for key, case in ci["cases"].items())
+            or not extra <= set(plan["independent_scope"]) & added
+            or any(not independent(path) or not path.startswith("backend/src/test/java/")
+                   or not path.endswith(".java") or tree.get(path, {}).get("mode") != "100644"
+                   for path in extra)
+            or any(claim["kind"] != "TEST_DEFECT" for claim in targets)):
+        raise Invalid("Additional human repair files require signed, unexecuted Java tests blocked by test compilation")
+    return requested
 
 
 def combined_test_failures(ci, quality, owned):
@@ -2904,6 +2940,9 @@ class Controller:
             self.check_repair_candidate(issue, pull, approved, ci, events)
         elif direct:
             data, human = direct
+            if technical and isinstance(data["files"], dict):
+                allowed = human_technical_recovery_paths(ci, targets, approved["plan"], tree,
+                                                         material["changes"], data["files"])
             files = self.format_tests(data["files"], allowed)
             self.check_repair_candidate(issue, pull, approved, ci, events)
         elif recovery_only:
@@ -2956,6 +2995,10 @@ class Controller:
             proposal["recovery"] = recovery
         if direct:
             proposal["human_recovery"] = human
+            if technical:
+                extra = set(files) - {path for claim in targets for path in claim["files"]}
+                if extra:
+                    proposal["human_unexecuted_files"] = sorted(extra)
         if feedback:
             proposal["replay_feedback"] = feedback
         self.check_repair_candidate(issue, pull, approved, ci, events, recheck_ci=True)
@@ -3089,6 +3132,21 @@ class Controller:
         if outcome != "success" or failures:
             raise Invalid("Repair preview was invalidated or lacks full quality evidence")
         if technical:
+            attributed = {path for claim in technical for path in claim["files"]}
+            extra = set(changed) - attributed
+            if proposal.get("human_unexecuted_files") or (extra and proposal.get("kind", "repair") == "repair"):
+                if (proposal.get("kind", "repair") != "repair" or not proposal.get("human_recovery") or proposal.get("recovery")
+                        or proposal.get("human_unexecuted_files") != sorted(extra)
+                        or not extra or human_technical_recovery_paths(ci, technical, approved["plan"], tree,
+                                                                        material["changes"], changed) != set(changed)
+                        or proposal["targets"] != sorted(claim["id"] for claim in technical)):
+                    raise Invalid("Additional files lack exact human technical recovery authorization")
+                require_complete_green_ci(after)
+                if (not ci["checks"].keys() <= after["checks"].keys()
+                        or not set(changed) <= {case.get("file") for case in after["cases"].values() if case["status"] == "pass"}
+                        or not all(any(name.startswith(suite + "::") for name in after["cases"])
+                                   for suite in ci["report_errors"])):
+                    raise Invalid("Human recovery must execute every repaired file and previously unavailable Java suite")
             if after.get("green") is not True or any(after["cases"].get(name) != case for name, case in ci["cases"].items()):
                 raise Invalid("Technical repair must preserve every prior execution and pass the full replay")
             loaded = {case.get("file") for case in after["cases"].values() if case["status"] == "pass"}
