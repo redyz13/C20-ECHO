@@ -1,5 +1,12 @@
-import { Platform } from 'react-native';
 import * as SecureStore from 'expo-secure-store';
+import { Platform } from 'react-native';
+import {
+  clearPendingBinding,
+  clearSessionCredential,
+  readSessionCredential,
+  savePendingBinding,
+  saveSessionCredential,
+} from '../../src/auth/session';
 
 jest.mock('expo-secure-store', () => ({
   getItemAsync: jest.fn(),
@@ -7,22 +14,14 @@ jest.mock('expo-secure-store', () => ({
   deleteItemAsync: jest.fn(),
 }));
 
-jest.mock('react-native', () => ({
-  Platform: { OS: 'ios' },
-}));
-
-import {
-  clearPendingBinding,
-  clearSessionCredential,
-  readPendingBinding,
-  readSessionCredential,
-  savePendingBinding,
-  saveSessionCredential,
-} from '../../../src/auth/session';
-
 describe('ordinary access native session storage', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    jest.replaceProperty(Platform, 'OS', 'ios');
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
   });
 
   it('TC_1.1 - RF_GA_4 provider denial leaves no native session credential', async () => {

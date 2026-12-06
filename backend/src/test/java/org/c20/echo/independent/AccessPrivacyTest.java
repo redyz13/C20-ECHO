@@ -60,7 +60,7 @@ class AccessPrivacyTest {
 
   @Test
   @DisplayName("IV_5_27bc2529c53bff23 - RNF_L_4 pending challenge stores no parent session")
-  void pendingChallengeIsBoundAndEncrypted() {
+  void pendingChallengeIsBoundAndEncrypted() throws ReflectiveOperationException {
     UUID challengeId = UUID.randomUUID();
     PendingAccess pending =
         new PendingAccess(
@@ -83,6 +83,8 @@ class AccessPrivacyTest {
     assertEquals("CALLER", pending.getRole());
     assertEquals("subject-digest", pending.getSubjectDigest());
     assertFalse(pending.getBindingDigest().isBlank());
-    assertNull(pending.consumedAt());
+    var consumedAt = PendingAccess.class.getDeclaredField("consumedAt");
+    consumedAt.setAccessible(true);
+    assertNull(consumedAt.get(pending));
   }
 }

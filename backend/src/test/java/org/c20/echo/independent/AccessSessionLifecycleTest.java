@@ -67,10 +67,8 @@ class AccessSessionLifecycleTest {
             clock.instant().minusSeconds(60),
             clock.instant().plusSeconds(3600));
     when(sessions.findByIdAndRevokedAtIsNullAndExpiresAtAfter(sessionId, clock.instant()))
-        .thenReturn(Optional.of(session));
-    when(sessions.findByIdAndRevokedAtIsNullAndExpiresAtAfter(
-            sessionId, clock.instant().plusSeconds(1)))
-        .thenReturn(Optional.empty());
+        .thenAnswer(
+            invocation -> session.getRevokedAt() == null ? Optional.of(session) : Optional.empty());
 
     service.logout(sessionId, accountId);
 
