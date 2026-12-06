@@ -63,6 +63,7 @@ TEST_FILE_PREFIX = "ECHO-FILE "
 TEST_FILE_END = "ECHO-END-FILE"
 TEST_FILES_END = "ECHO-END"
 TEST_DIFF_LIMIT = 300
+COVERAGE_ADDITION_LIMIT = 400
 PATH_LIMIT = 240
 PLAN_STATUSES = {"READY_FOR_APPROVAL", "BLOCKED"}
 PLAN_BLOCKED_FIELDS = ("schema", "status", "summary")
@@ -744,7 +745,7 @@ def response_contract(role, material):
     if role == "tester":
         actions = {
             "initial": "Create only new tests at the authorized unused paths.",
-            "coverage": f"Add at most {TEST_DIFF_LIMIT} lines total. Preserve every original line and its order. Exercise the obligations in task.json.missing.",
+            "coverage": f"Add at most {COVERAGE_ADDITION_LIMIT} lines total. Preserve every original line and its order. Exercise the obligations in task.json.missing.",
             "repair": f"Change existing attributed tests only, at most {TEST_DIFF_LIMIT} added or removed lines total. Preserve the frozen expectations and prior valid executions.",
         }
         contract = {
