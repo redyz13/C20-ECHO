@@ -1,15 +1,98 @@
 package org.c20.echo.access;
 
+import java.time.Clock;
+import java.time.LocalDate;
+import java.time.Period;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
+import org.c20.echo.integrations.ExternalServicesFactory;
 import org.c20.echo.integrations.IdentityProvider;
+import org.c20.echo.integrations.PartnerQualificationProvider;
+import org.springframework.stereotype.Service;
 
-public interface VerifiedIdentityService {
-  CompletionStage<VerifiedIdentity> authenticate();
+@Service
+public class VerifiedIdentityService {
+  private final IdentityProvider identityProvider;
+  private final PartnerQualificationProvider qualificationProvider;
+  private final Clock clock;
 
-  CompletionStage<Boolean> verifyParentalAuthorization();
+  public VerifiedIdentityService(ExternalServicesFactory services, Clock clock) {
+    identityProvider = services.identityProvider();
+    qualificationProvider = services.partnerQualificationProvider();
+    this.clock = clock;
+  }
 
-  record VerifiedIdentity(
+  public CompletionStage<VerifiedIdentity> authenticate() {
+    return identityProvider
+        .authenticate()
+        .thenApply(
+            result -> {
+              if (result == null || !result.authenticated()) {
+                return null;
+              }
+              if (result.subjectReference() == null
+                  || result.subjectReference().isBlank()
+                  || result.role() == null
+                  || result.dateOfBirth() == null
+                  || result.dateOfBirth().isAfter(LocalDate.now(clock))) {
+                throw new ProviderVerificationException();
+              }
+              int age = Period.between(result.dateOfBirth(), LocalDate.now(clock)).getYears();
+              IdentityProvider.AgeCategory verifiedCategory =
+                  age < 14
+                      ? IdentityProvider.AgeCategory.UNDER_14
+                      : age < 18
+                          ? IdentityProvider.AgeCategory.MINOR
+                          : IdentityProvider.AgeCategory.ADULT;
+              if (verifiedCategory != result.ageCategory()) {
+                throw new ProviderVerificationException();
+              }
+              return new VerifiedIdentity(
+                  result.subjectReference(), result.role(), verifiedCategory, result.dateOfBirth());
+            });
+  }
+
+  public CompletionStage<Boolean> verifyParentalAuthorization() {
+    return verifyParentalAuthorization("");
+  }
+
+  public CompletionStage<Boolean> verifyParentalAuthorization(String subjectReference) {
+    return identityProvider
+        .verifyParentalAuthorization(subjectReference)
+        .thenApply(result -> result != null && result.authorized());
+  }
+
+  public CompletionStage<Boolean> verifyQualification(IdentityProvider.Role role) {
+    PartnerQualificationProvider.QualificationRole qualificationRole =
+        switch (role) {
+          case HELPER -> PartnerQualificationProvider.QualificationRole.HELPER;
+          case SUPERVISOR -> PartnerQualificationProvider.QualificationRole.SUPERVISOR;
+          case CALLER -> null;
+        };
+    if (qualificationRole == null) {
+      return CompletableFuture.completedFuture(true);
+    }
+    return qualificationProvider
+        .verify(qualificationRole)
+        .thenApply(result -> result != null && result.qualified());
+  }
+
+  public record VerifiedIdentity(
       String subjectReference,
       IdentityProvider.Role role,
-      IdentityProvider.AgeCategory ageCategory) {}
+      IdentityProvider.AgeCategory ageCategory,
+      LocalDate dateOfBirth) {
+    public VerifiedIdentity(
+        String subjectReference,
+        IdentityProvider.Role role,
+        IdentityProvider.AgeCategory ageCategory) {
+      this(subjectReference, role, ageCategory, null);
+    }
+  }
+
+  public static final class ProviderVerificationException extends RuntimeException {
+    private ProviderVerificationException() {
+      super("Identity provider evidence is invalid");
+    }
+  }
 }

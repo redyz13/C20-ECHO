@@ -21,10 +21,9 @@ export function InformationNotice() {
         Leggi come usiamo i tuoi dati.
       </Text>
       <Text variant="bodyMedium" style={styles.copy}>
-        Le informazioni sono usate solo per le funzioni previste. I contenuti
-        delle conversazioni non vengono conservati in modo permanente. Le
-        funzioni operative e le relative informative non sono ancora disponibili
-        in questa versione.
+        Le informazioni sono usate solo per le funzioni previste. L’identità e
+        l’età sono verificate dal servizio di accesso; i contenuti delle
+        conversazioni non vengono conservati in modo permanente.
       </Text>
       <Text
         accessibilityRole="header"
@@ -37,8 +36,10 @@ export function InformationNotice() {
         Il servizio non offre emergenza.
       </Text>
       <Text variant="bodyMedium" style={styles.copy}>
-        In questa versione le aree operative non sono ancora disponibili. Questa
-        pagina non raccoglie consensi e non avvia una richiesta.
+        Prima di continuare ti verrà chiesto di confermare la lettura
+        dell’informativa. Per i minori tra 14 e 17 anni è necessaria
+        l’autorizzazione di un genitore o tutore, che non riceve accesso
+        all’area personale del minore.
       </Text>
     </View>
   );

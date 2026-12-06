@@ -1,10 +1,17 @@
-import type { PropsWithChildren } from 'react';
+import { useEffect, type PropsWithChildren } from 'react';
 import { Image, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text } from 'react-native-paper';
+import { useQuery } from '@tanstack/react-query';
+import { Link, router, usePathname } from 'expo-router';
 import brandMark from '../../assets/logo_echo.png';
 import { colors, foundations } from '../../src/design/theme';
+import { getRestClient } from '../../src/api/client';
+import { readSessionCredential } from '../../src/auth/session';
+import { getAccessSession } from '../../src/generated/sdk.gen';
 import { StatusBanner } from '../ui/StatusBanner';
+import { LoadingState } from '../ui/LoadingState';
+import { AppButton } from '../ui/AppButton';
 import { RoleNavigation, type EchoRole } from '../navigation/RoleNavigation';
 
 type RoleLayoutProps = PropsWithChildren<{ role: EchoRole }>;
@@ -23,6 +30,77 @@ function RoleAccessGuardSlot({ children }: PropsWithChildren) {
 
 export function RoleLayout({ role, children }: RoleLayoutProps) {
   const { width } = useWindowDimensions();
+  const pathname = usePathname();
+  const logoutRoute = pathname.replace(/\/$/, '') === '/caller/logout';
+  const sessionQuery = useQuery({
+    queryKey: ['access-session'],
+    queryFn: async () => {
+      const client = getRestClient(await readSessionCredential());
+      if (!client) throw new Error('Access API is not configured');
+      const { data } = await getAccessSession({
+        client,
+        throwOnError: true,
+      });
+      return data;
+    },
+    retry: false,
+  });
+  const session = sessionQuery.data;
+  const authorized =
+    session !== undefined &&
+    (logoutRoute
+      ? session.mode === 'ORDINARY'
+      : role === 'guest'
+        ? session.mode === 'SAP_GUEST' && session.role === 'CALLER'
+        : session.mode === 'ORDINARY' && session.role.toLowerCase() === role);
+
+  useEffect(() => {
+    if (sessionQuery.isPending) return;
+    if (!session) {
+      router.replace('/access/');
+      return;
+    }
+    if (logoutRoute) return;
+    if (session.mode === 'SAP_GUEST' && session.role === 'CALLER') {
+      if (role !== 'guest') router.replace('/guest/');
+      return;
+    }
+    if (session.mode === 'ORDINARY') {
+      switch (session.role) {
+        case 'CALLER':
+          if (role !== 'caller') router.replace('/caller/');
+          break;
+        case 'HELPER':
+          if (role !== 'helper') router.replace('/helper/');
+          break;
+        case 'SUPERVISOR':
+          if (role !== 'supervisor') router.replace('/supervisor/');
+          break;
+      }
+    }
+  }, [logoutRoute, role, session, sessionQuery.isPending]);
+
+  if (!authorized) {
+    return (
+      <SafeAreaView style={styles.safeArea}>
+        {sessionQuery.isPending ? (
+          <LoadingState label="Verifica della sessione" />
+        ) : (
+          <View style={styles.denied}>
+            <StatusBanner
+              title="Accesso non autorizzato"
+              message="Questa area richiede una sessione valida e un ruolo verificato."
+              tone="error"
+            />
+            <Link href="/access/" asChild>
+              <AppButton>Vai alle informazioni di accesso</AppButton>
+            </Link>
+          </View>
+        )}
+      </SafeAreaView>
+    );
+  }
+
   const desktopSidebar =
     (role === 'helper' || role === 'supervisor') &&
     width >= foundations.breakpoints.expanded;
@@ -39,9 +117,14 @@ export function RoleLayout({ role, children }: RoleLayoutProps) {
             Empathy, Connection, Help and Orientation
           </Text>
         </View>
+        {(role === 'helper' || role === 'supervisor') && !logoutRoute ? (
+          <Link href="/caller/logout/" asChild>
+            <AppButton kind="secondary">Esci</AppButton>
+          </Link>
+        ) : null}
       </View>
       <View style={[styles.body, desktopSidebar && styles.withSidebar]}>
-        {desktopSidebar ? (
+        {desktopSidebar && !logoutRoute ? (
           <View style={styles.sidebar}>
             <RoleNavigation role={role} />
           </View>
@@ -50,7 +133,7 @@ export function RoleLayout({ role, children }: RoleLayoutProps) {
           <RoleAccessGuardSlot>{children}</RoleAccessGuardSlot>
         </View>
       </View>
-      {!desktopSidebar ? (
+      {!desktopSidebar && !logoutRoute ? (
         <View style={styles.mobileNavigation}>
           <RoleNavigation role={role} />
         </View>
@@ -89,5 +172,11 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderTopColor: colors.border,
     backgroundColor: colors.surface,
+  },
+  denied: {
+    flex: 1,
+    justifyContent: 'center',
+    padding: foundations.space.l,
+    gap: foundations.space.m,
   },
 });
