@@ -2,7 +2,7 @@
 
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client';
 import { client } from './client.gen';
-import type { GetHealthData, GetHealthErrors, GetHealthResponses } from './types.gen';
+import type { AcceptMatchingProposalData, AcceptMatchingProposalErrors, AcceptMatchingProposalResponses, AcknowledgeSupervisorAlertData, AcknowledgeSupervisorAlertErrors, AcknowledgeSupervisorAlertResponses, ActivateEscalationData, ActivateEscalationErrors, ActivateEscalationResponses, AdmitGuestData, AdmitGuestErrors, AdmitGuestResponses, CancelListeningRequestData, CancelListeningRequestErrors, CancelListeningRequestResponses, ConfirmEscalationAssignmentData, ConfirmEscalationAssignmentErrors, ConfirmEscalationAssignmentResponses, CreateListeningRequestData, CreateListeningRequestErrors, CreateListeningRequestResponses, DeleteMyProfileData, DeleteMyProfileErrors, DeleteMyProfileResponses, GetAccessInformationData, GetAccessInformationErrors, GetAccessInformationResponses, GetAccessSessionData, GetAccessSessionErrors, GetAccessSessionResponses, GetHandoverStatusData, GetHandoverStatusErrors, GetHandoverStatusResponses, GetHealthData, GetHealthErrors, GetHealthResponses, GetHelperContactData, GetHelperContactErrors, GetHelperContactResponses, GetHelperData, GetHelperErrors, GetHelperQualificationsData, GetHelperQualificationsErrors, GetHelperQualificationsResponses, GetHelperResponses, GetListeningRequestData, GetListeningRequestErrors, GetListeningRequestResponses, GetMyAvailabilityData, GetMyAvailabilityErrors, GetMyAvailabilityResponses, GetMyProfileData, GetMyProfileErrors, GetMyProfileResponses, GetSessionData, GetSessionErrors, GetSessionResponses, IssueTurnCredentialsData, IssueTurnCredentialsErrors, IssueTurnCredentialsResponses, ListEligibleHelpersData, ListEligibleHelpersErrors, ListEligibleHelpersResponses, ListListeningCategoriesData, ListListeningCategoriesErrors, ListListeningCategoriesResponses, ListMyEscalationAssignmentsData, ListMyEscalationAssignmentsErrors, ListMyEscalationAssignmentsResponses, ListMyNotificationsData, ListMyNotificationsErrors, ListMyNotificationsResponses, ListMyProposalsData, ListMyProposalsErrors, ListMyProposalsResponses, ListSupervisorAlertsData, ListSupervisorAlertsErrors, ListSupervisorAlertsResponses, LogoutData, LogoutErrors, LogoutResponses, RejectMatchingProposalData, RejectMatchingProposalErrors, RejectMatchingProposalResponses, ReportSapAbuseData, ReportSapAbuseErrors, ReportSapAbuseResponses, ReportSessionInterruptionData, ReportSessionInterruptionErrors, ReportSessionInterruptionResponses, RequestEmergencyHandoverData, RequestEmergencyHandoverErrors, RequestEmergencyHandoverResponses, RequestParentalAuthorizationData, RequestParentalAuthorizationErrors, RequestParentalAuthorizationResponses, ResolveEscalationInternallyData, ResolveEscalationInternallyErrors, ResolveEscalationInternallyResponses, ReviewFallbackReportData, ReviewFallbackReportErrors, ReviewFallbackReportResponses, StartOrdinaryAccessData, StartOrdinaryAccessErrors, StartOrdinaryAccessResponses, SubmitFallbackReportData, SubmitFallbackReportErrors, SubmitFallbackReportResponses, SubmitSessionFeedbackData, SubmitSessionFeedbackErrors, SubmitSessionFeedbackResponses, TerminateSessionData, TerminateSessionErrors, TerminateSessionResponses, UpdateHelperQualificationsData, UpdateHelperQualificationsErrors, UpdateHelperQualificationsResponses, UpdateMyAvailabilityData, UpdateMyAvailabilityErrors, UpdateMyAvailabilityResponses, UpdateMyProfileData, UpdateMyProfileErrors, UpdateMyProfileResponses, VerifyHelperQualificationData, VerifyHelperQualificationErrors, VerifyHelperQualificationResponses, WithdrawMatchingProposalData, WithdrawMatchingProposalErrors, WithdrawMatchingProposalResponses, WithdrawNotificationData, WithdrawNotificationErrors, WithdrawNotificationResponses } from './types.gen';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -20,5 +20,495 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
 
 /**
  * Get service health
+ *
+ * Public operational health only; component details are not disclosed.
  */
 export const getHealth = <ThrowOnError extends boolean = false>(options?: Options<GetHealthData, ThrowOnError>): RequestResult<GetHealthResponses, GetHealthErrors, ThrowOnError> => (options?.client ?? client).get<GetHealthResponses, GetHealthErrors, ThrowOnError>({ url: '/actuator/health', ...options });
+
+/**
+ * Get age, consent and access information
+ *
+ * Public, non-personal information. Does not authenticate or admit an actor.
+ */
+export const getAccessInformation = <ThrowOnError extends boolean = false>(options?: Options<GetAccessInformationData, ThrowOnError>): RequestResult<GetAccessInformationResponses, GetAccessInformationErrors, ThrowOnError> => (options?.client ?? client).get<GetAccessInformationResponses, GetAccessInformationErrors, ThrowOnError>({ url: '/api/v1/access/information', ...options });
+
+/**
+ * Start simulated ordinary identity access
+ *
+ * Public initiation only; successful completion and roles require verified provider results.
+ */
+export const startOrdinaryAccess = <ThrowOnError extends boolean = false>(options: Options<StartOrdinaryAccessData, ThrowOnError>): RequestResult<StartOrdinaryAccessResponses, StartOrdinaryAccessErrors, ThrowOnError> => (options.client ?? client).post<StartOrdinaryAccessResponses, StartOrdinaryAccessErrors, ThrowOnError>({
+    url: '/api/v1/access/ordinary',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Start parental authorization verification
+ *
+ * Public flow operation; the opaque challenge is verified server-side and never grants conversation access.
+ */
+export const requestParentalAuthorization = <ThrowOnError extends boolean = false>(options: Options<RequestParentalAuthorizationData, ThrowOnError>): RequestResult<RequestParentalAuthorizationResponses, RequestParentalAuthorizationErrors, ThrowOnError> => (options.client ?? client).post<RequestParentalAuthorizationResponses, RequestParentalAuthorizationErrors, ThrowOnError>({
+    url: '/api/v1/access/parental-authorization',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Terminate the authenticated actor's own access session
+ *
+ * Idempotent terminal operation; repeating logout has no additional effect.
+ */
+export const logout = <ThrowOnError extends boolean = false>(options?: Options<LogoutData, ThrowOnError>): RequestResult<LogoutResponses, LogoutErrors, ThrowOnError> => (options?.client ?? client).delete<LogoutResponses, LogoutErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/access/session',
+    ...options
+});
+
+/**
+ * Get the authenticated actor's own access session
+ */
+export const getAccessSession = <ThrowOnError extends boolean = false>(options?: Options<GetAccessSessionData, ThrowOnError>): RequestResult<GetAccessSessionResponses, GetAccessSessionErrors, ThrowOnError> => (options?.client ?? client).get<GetAccessSessionResponses, GetAccessSessionErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/access/session',
+    ...options
+});
+
+/**
+ * Request Safe Access Path guest admission
+ *
+ * Public request; the server applies age, device restriction and usage-limit checks before any guest session is admitted.
+ */
+export const admitGuest = <ThrowOnError extends boolean = false>(options: Options<AdmitGuestData, ThrowOnError>): RequestResult<AdmitGuestResponses, AdmitGuestErrors, ThrowOnError> => (options.client ?? client).post<AdmitGuestResponses, AdmitGuestErrors, ThrowOnError>({
+    url: '/api/v1/sap/admissions',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Report suspected Safe Access Path misuse
+ *
+ * Helper participant only; the reporting actor is taken from the security context.
+ */
+export const reportSapAbuse = <ThrowOnError extends boolean = false>(options: Options<ReportSapAbuseData, ThrowOnError>): RequestResult<ReportSapAbuseResponses, ReportSapAbuseErrors, ThrowOnError> => (options.client ?? client).post<ReportSapAbuseResponses, ReportSapAbuseErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/sap/abuse-reports',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Request deletion of the authenticated actor's account
+ *
+ * Accepted asynchronously; legally required metadata and pseudonymized audit records are handled separately.
+ */
+export const deleteMyProfile = <ThrowOnError extends boolean = false>(options?: Options<DeleteMyProfileData, ThrowOnError>): RequestResult<DeleteMyProfileResponses, DeleteMyProfileErrors, ThrowOnError> => (options?.client ?? client).delete<DeleteMyProfileResponses, DeleteMyProfileErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/profiles/me',
+    ...options
+});
+
+/**
+ * Read the authenticated actor's minimum profile
+ */
+export const getMyProfile = <ThrowOnError extends boolean = false>(options?: Options<GetMyProfileData, ThrowOnError>): RequestResult<GetMyProfileResponses, GetMyProfileErrors, ThrowOnError> => (options?.client ?? client).get<GetMyProfileResponses, GetMyProfileErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/profiles/me',
+    ...options
+});
+
+/**
+ * Update editable fields in the authenticated actor's own profile
+ */
+export const updateMyProfile = <ThrowOnError extends boolean = false>(options: Options<UpdateMyProfileData, ThrowOnError>): RequestResult<UpdateMyProfileResponses, UpdateMyProfileErrors, ThrowOnError> => (options.client ?? client).patch<UpdateMyProfileResponses, UpdateMyProfileErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/profiles/me',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Read the authenticated Helper's availability
+ */
+export const getMyAvailability = <ThrowOnError extends boolean = false>(options?: Options<GetMyAvailabilityData, ThrowOnError>): RequestResult<GetMyAvailabilityResponses, GetMyAvailabilityErrors, ThrowOnError> => (options?.client ?? client).get<GetMyAvailabilityResponses, GetMyAvailabilityErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/helpers/me/availability',
+    ...options
+});
+
+/**
+ * Replace the authenticated Helper's availability
+ */
+export const updateMyAvailability = <ThrowOnError extends boolean = false>(options: Options<UpdateMyAvailabilityData, ThrowOnError>): RequestResult<UpdateMyAvailabilityResponses, UpdateMyAvailabilityErrors, ThrowOnError> => (options.client ?? client).put<UpdateMyAvailabilityResponses, UpdateMyAvailabilityErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/helpers/me/availability',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * List Helpers using screen-minimum profile data
+ *
+ * Caller access is limited to eligible Helpers; only approved themes and minor eligibility are returned.
+ */
+export const listEligibleHelpers = <ThrowOnError extends boolean = false>(options?: Options<ListEligibleHelpersData, ThrowOnError>): RequestResult<ListEligibleHelpersResponses, ListEligibleHelpersErrors, ThrowOnError> => (options?.client ?? client).get<ListEligibleHelpersResponses, ListEligibleHelpersErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/helpers',
+    ...options
+});
+
+/**
+ * Read an eligible Helper's screen-minimum profile
+ */
+export const getHelper = <ThrowOnError extends boolean = false>(options: Options<GetHelperData, ThrowOnError>): RequestResult<GetHelperResponses, GetHelperErrors, ThrowOnError> => (options.client ?? client).get<GetHelperResponses, GetHelperErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/helpers/{helperId}',
+    ...options
+});
+
+/**
+ * Read authorized Helper contact routing
+ *
+ * Available only to an active session participant or authorized Supervisor. Access is audited; personal contact details are not exposed by this contract.
+ */
+export const getHelperContact = <ThrowOnError extends boolean = false>(options: Options<GetHelperContactData, ThrowOnError>): RequestResult<GetHelperContactResponses, GetHelperContactErrors, ThrowOnError> => (options.client ?? client).get<GetHelperContactResponses, GetHelperContactErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/helpers/{helperId}/contact',
+    ...options
+});
+
+/**
+ * Read Helper qualifications
+ */
+export const getHelperQualifications = <ThrowOnError extends boolean = false>(options: Options<GetHelperQualificationsData, ThrowOnError>): RequestResult<GetHelperQualificationsResponses, GetHelperQualificationsErrors, ThrowOnError> => (options.client ?? client).get<GetHelperQualificationsResponses, GetHelperQualificationsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/helpers/{helperId}/qualifications',
+    ...options
+});
+
+/**
+ * Update Helper qualifications
+ *
+ * Supervisor-authorized update; changes are audited and the Helper is notified.
+ */
+export const updateHelperQualifications = <ThrowOnError extends boolean = false>(options: Options<UpdateHelperQualificationsData, ThrowOnError>): RequestResult<UpdateHelperQualificationsResponses, UpdateHelperQualificationsErrors, ThrowOnError> => (options.client ?? client).put<UpdateHelperQualificationsResponses, UpdateHelperQualificationsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/helpers/{helperId}/qualifications',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Verify a qualification with the simulated partner
+ *
+ * Supervisor-only; provider completion is asynchronous and an error is never reported as a positive verification.
+ */
+export const verifyHelperQualification = <ThrowOnError extends boolean = false>(options: Options<VerifyHelperQualificationData, ThrowOnError>): RequestResult<VerifyHelperQualificationResponses, VerifyHelperQualificationErrors, ThrowOnError> => (options.client ?? client).post<VerifyHelperQualificationResponses, VerifyHelperQualificationErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/helpers/{helperId}/qualifications/verification',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * List available listening request categories
+ */
+export const listListeningCategories = <ThrowOnError extends boolean = false>(options?: Options<ListListeningCategoriesData, ThrowOnError>): RequestResult<ListListeningCategoriesResponses, ListListeningCategoriesErrors, ThrowOnError> => (options?.client ?? client).get<ListListeningCategoriesResponses, ListListeningCategoriesErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/listening/categories',
+    ...options
+});
+
+/**
+ * Create a listening request
+ */
+export const createListeningRequest = <ThrowOnError extends boolean = false>(options: Options<CreateListeningRequestData, ThrowOnError>): RequestResult<CreateListeningRequestResponses, CreateListeningRequestErrors, ThrowOnError> => (options.client ?? client).post<CreateListeningRequestResponses, CreateListeningRequestErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/listening/requests',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Cancel the actor's cancellable listening request
+ *
+ * Idempotent terminal command. Invalid state transitions return STATE_CONFLICT.
+ */
+export const cancelListeningRequest = <ThrowOnError extends boolean = false>(options: Options<CancelListeningRequestData, ThrowOnError>): RequestResult<CancelListeningRequestResponses, CancelListeningRequestErrors, ThrowOnError> => (options.client ?? client).delete<CancelListeningRequestResponses, CancelListeningRequestErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/listening/requests/{requestId}',
+    ...options
+});
+
+/**
+ * Read a request within the actor's authorized participation
+ */
+export const getListeningRequest = <ThrowOnError extends boolean = false>(options: Options<GetListeningRequestData, ThrowOnError>): RequestResult<GetListeningRequestResponses, GetListeningRequestErrors, ThrowOnError> => (options.client ?? client).get<GetListeningRequestResponses, GetListeningRequestErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/listening/requests/{requestId}',
+    ...options
+});
+
+/**
+ * List proposals visible to the authenticated actor
+ */
+export const listMyProposals = <ThrowOnError extends boolean = false>(options?: Options<ListMyProposalsData, ThrowOnError>): RequestResult<ListMyProposalsResponses, ListMyProposalsErrors, ThrowOnError> => (options?.client ?? client).get<ListMyProposalsResponses, ListMyProposalsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/matching/proposals',
+    ...options
+});
+
+/**
+ * Accept a proposal addressed to the authenticated actor
+ *
+ * Idempotent for the accepted proposal; conflicting terminal states are rejected.
+ */
+export const acceptMatchingProposal = <ThrowOnError extends boolean = false>(options: Options<AcceptMatchingProposalData, ThrowOnError>): RequestResult<AcceptMatchingProposalResponses, AcceptMatchingProposalErrors, ThrowOnError> => (options.client ?? client).post<AcceptMatchingProposalResponses, AcceptMatchingProposalErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/matching/proposals/{proposalId}/acceptance',
+    ...options
+});
+
+/**
+ * Withdraw a proposal visible to the owning Caller
+ *
+ * Idempotent withdrawal; cancelling a request also withdraws its outstanding proposals.
+ */
+export const withdrawMatchingProposal = <ThrowOnError extends boolean = false>(options: Options<WithdrawMatchingProposalData, ThrowOnError>): RequestResult<WithdrawMatchingProposalResponses, WithdrawMatchingProposalErrors, ThrowOnError> => (options.client ?? client).delete<WithdrawMatchingProposalResponses, WithdrawMatchingProposalErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/matching/proposals/{proposalId}',
+    ...options
+});
+
+/**
+ * Reject a proposal addressed to the authenticated actor
+ *
+ * Idempotent terminal command; unrelated proposals are not disclosed.
+ */
+export const rejectMatchingProposal = <ThrowOnError extends boolean = false>(options: Options<RejectMatchingProposalData, ThrowOnError>): RequestResult<RejectMatchingProposalResponses, RejectMatchingProposalErrors, ThrowOnError> => (options.client ?? client).post<RejectMatchingProposalResponses, RejectMatchingProposalErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/matching/proposals/{proposalId}/rejection',
+    ...options
+});
+
+/**
+ * Terminate a session for an authorized participant
+ *
+ * Idempotent terminal command. Real-time signaling remains on authenticated WebSocket.
+ */
+export const terminateSession = <ThrowOnError extends boolean = false>(options: Options<TerminateSessionData, ThrowOnError>): RequestResult<TerminateSessionResponses, TerminateSessionErrors, ThrowOnError> => (options.client ?? client).delete<TerminateSessionResponses, TerminateSessionErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/sessions/{sessionId}',
+    ...options
+});
+
+/**
+ * Read a session for one of its participants
+ *
+ * Returns only participant nicknames and session metadata, never audio, messages, credentials or signaling payloads.
+ */
+export const getSession = <ThrowOnError extends boolean = false>(options: Options<GetSessionData, ThrowOnError>): RequestResult<GetSessionResponses, GetSessionErrors, ThrowOnError> => (options.client ?? client).get<GetSessionResponses, GetSessionErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/sessions/{sessionId}',
+    ...options
+});
+
+/**
+ * Issue short-lived TURN credentials to a session participant
+ */
+export const issueTurnCredentials = <ThrowOnError extends boolean = false>(options: Options<IssueTurnCredentialsData, ThrowOnError>): RequestResult<IssueTurnCredentialsResponses, IssueTurnCredentialsErrors, ThrowOnError> => (options.client ?? client).post<IssueTurnCredentialsResponses, IssueTurnCredentialsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/sessions/{sessionId}/turn-credentials',
+    ...options
+});
+
+/**
+ * Submit anonymous Caller feedback
+ *
+ * Feedback is not visible to the Helper. The DTO has no actor, Helper identity, message or audio fields.
+ */
+export const submitSessionFeedback = <ThrowOnError extends boolean = false>(options: Options<SubmitSessionFeedbackData, ThrowOnError>): RequestResult<SubmitSessionFeedbackResponses, SubmitSessionFeedbackErrors, ThrowOnError> => (options.client ?? client).post<SubmitSessionFeedbackResponses, SubmitSessionFeedbackErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/sessions/{sessionId}/feedback',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Report an intentional, non-agreed interruption
+ */
+export const reportSessionInterruption = <ThrowOnError extends boolean = false>(options: Options<ReportSessionInterruptionData, ThrowOnError>): RequestResult<ReportSessionInterruptionResponses, ReportSessionInterruptionErrors, ThrowOnError> => (options.client ?? client).post<ReportSessionInterruptionResponses, ReportSessionInterruptionErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/sessions/{sessionId}/interruption-reports',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * List alerts assigned to the authenticated Supervisor
+ */
+export const listSupervisorAlerts = <ThrowOnError extends boolean = false>(options?: Options<ListSupervisorAlertsData, ThrowOnError>): RequestResult<ListSupervisorAlertsResponses, ListSupervisorAlertsErrors, ThrowOnError> => (options?.client ?? client).get<ListSupervisorAlertsResponses, ListSupervisorAlertsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/supervisor/alerts',
+    ...options
+});
+
+/**
+ * Acknowledge an alert assigned to the authenticated Supervisor
+ *
+ * Idempotent acknowledgement; assignment is derived from the security context.
+ */
+export const acknowledgeSupervisorAlert = <ThrowOnError extends boolean = false>(options: Options<AcknowledgeSupervisorAlertData, ThrowOnError>): RequestResult<AcknowledgeSupervisorAlertResponses, AcknowledgeSupervisorAlertErrors, ThrowOnError> => (options.client ?? client).post<AcknowledgeSupervisorAlertResponses, AcknowledgeSupervisorAlertErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/supervisor/alerts/{alertId}/acknowledgement',
+    ...options
+});
+
+/**
+ * Activate Safe Escalation for an active session
+ *
+ * Activation is recorded asynchronously; the Helper–Caller session remains active.
+ */
+export const activateEscalation = <ThrowOnError extends boolean = false>(options: Options<ActivateEscalationData, ThrowOnError>): RequestResult<ActivateEscalationResponses, ActivateEscalationErrors, ThrowOnError> => (options.client ?? client).post<ActivateEscalationResponses, ActivateEscalationErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/sessions/{sessionId}/escalations',
+    ...options
+});
+
+/**
+ * List the authenticated Supervisor's escalation assignments
+ */
+export const listMyEscalationAssignments = <ThrowOnError extends boolean = false>(options?: Options<ListMyEscalationAssignmentsData, ThrowOnError>): RequestResult<ListMyEscalationAssignmentsResponses, ListMyEscalationAssignmentsErrors, ThrowOnError> => (options?.client ?? client).get<ListMyEscalationAssignmentsResponses, ListMyEscalationAssignmentsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/escalations/assignments/me',
+    ...options
+});
+
+/**
+ * Confirm the authenticated Supervisor's assignment
+ *
+ * Idempotent confirmation; the assigned Supervisor is identified from the security context.
+ */
+export const confirmEscalationAssignment = <ThrowOnError extends boolean = false>(options: Options<ConfirmEscalationAssignmentData, ThrowOnError>): RequestResult<ConfirmEscalationAssignmentResponses, ConfirmEscalationAssignmentErrors, ThrowOnError> => (options.client ?? client).post<ConfirmEscalationAssignmentResponses, ConfirmEscalationAssignmentErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/escalations/{escalationId}/confirmation',
+    ...options
+});
+
+/**
+ * Resolve an escalation without external handover
+ *
+ * Idempotent terminal command; only the assigned Supervisor may submit an internal resolution.
+ */
+export const resolveEscalationInternally = <ThrowOnError extends boolean = false>(options: Options<ResolveEscalationInternallyData, ThrowOnError>): RequestResult<ResolveEscalationInternallyResponses, ResolveEscalationInternallyErrors, ThrowOnError> => (options.client ?? client).post<ResolveEscalationInternallyResponses, ResolveEscalationInternallyErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/escalations/{escalationId}/resolution',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Read external handover status for an authorized escalation participant
+ */
+export const getHandoverStatus = <ThrowOnError extends boolean = false>(options: Options<GetHandoverStatusData, ThrowOnError>): RequestResult<GetHandoverStatusResponses, GetHandoverStatusErrors, ThrowOnError> => (options.client ?? client).get<GetHandoverStatusResponses, GetHandoverStatusErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/escalations/{escalationId}/handover',
+    ...options
+});
+
+/**
+ * Request simulated emergency-service handover
+ *
+ * Only the assigned Supervisor or authorized fallback Helper may request selective disclosure. A 202 response is not a confirmed transfer.
+ */
+export const requestEmergencyHandover = <ThrowOnError extends boolean = false>(options: Options<RequestEmergencyHandoverData, ThrowOnError>): RequestResult<RequestEmergencyHandoverResponses, RequestEmergencyHandoverErrors, ThrowOnError> => (options.client ?? client).post<RequestEmergencyHandoverResponses, RequestEmergencyHandoverErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/escalations/{escalationId}/handover',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Submit a required fallback report
+ *
+ * Only an authorized Helper assigned to the escalation may report. Structured fields exclude conversation content and free-form identity data.
+ */
+export const submitFallbackReport = <ThrowOnError extends boolean = false>(options: Options<SubmitFallbackReportData, ThrowOnError>): RequestResult<SubmitFallbackReportResponses, SubmitFallbackReportErrors, ThrowOnError> => (options.client ?? client).post<SubmitFallbackReportResponses, SubmitFallbackReportErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/fallback-reports',
+    ...options,
+    headers: {
+        'Content-Type': 'application/json',
+        ...options.headers
+    }
+});
+
+/**
+ * Review a fallback report
+ *
+ * Restricted to authorized Supervisors; report ownership and audit are checked server-side.
+ */
+export const reviewFallbackReport = <ThrowOnError extends boolean = false>(options: Options<ReviewFallbackReportData, ThrowOnError>): RequestResult<ReviewFallbackReportResponses, ReviewFallbackReportErrors, ThrowOnError> => (options.client ?? client).get<ReviewFallbackReportResponses, ReviewFallbackReportErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/fallback-reports/{reportId}',
+    ...options
+});
+
+/**
+ * List active notifications for the authenticated recipient
+ */
+export const listMyNotifications = <ThrowOnError extends boolean = false>(options?: Options<ListMyNotificationsData, ThrowOnError>): RequestResult<ListMyNotificationsResponses, ListMyNotificationsErrors, ThrowOnError> => (options?.client ?? client).get<ListMyNotificationsResponses, ListMyNotificationsErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/notifications',
+    ...options
+});
+
+/**
+ * Withdraw a notification for its authenticated recipient
+ *
+ * Idempotent; another recipient's notification is indistinguishable from an absent notification.
+ */
+export const withdrawNotification = <ThrowOnError extends boolean = false>(options: Options<WithdrawNotificationData, ThrowOnError>): RequestResult<WithdrawNotificationResponses, WithdrawNotificationErrors, ThrowOnError> => (options.client ?? client).delete<WithdrawNotificationResponses, WithdrawNotificationErrors, ThrowOnError>({
+    security: [{ scheme: 'bearer', type: 'http' }],
+    url: '/api/v1/notifications/{notificationId}',
+    ...options
+});
