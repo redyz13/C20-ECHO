@@ -40,6 +40,24 @@ any exception to an Issue's architectural ownership restrictions explicitly;
 changing an implementation plan is not permission to change product requirements.
 Do not use it to recover an active or previously approved implementation.
 
+## Inherited independent regression scope
+
+A configured PM may request a narrowly scoped addition of existing independent
+executable tests to a linked Draft plan using:
+
+````text
+/echo refresh-plan <latest-approved-plan-sha256> <pr-head-sha>
+```json
+{"inherited_test_paths":["backend/src/test/java/org/c20/echo/independent/ExistingTest.java"]}
+```
+````
+
+Only unchanged regular files present in both the PR head and base are eligible.
+No application scope, existing observations, or acceptance obligations change.
+A separate exact plan approval is mandatory. The added paths remain Tester-only;
+normal authenticated CI attribution, triage, isolated replay, and independent
+audit are required for repairs. No direct independent-test edits are authorized.
+
 ## Implementation
 
 Post `/echo resume-implementation <approved-plan-sha256> <pr-head-sha>`.

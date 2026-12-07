@@ -171,7 +171,9 @@ class GitHub:
                     raise Invalid("Cloud Agent task identity changed")
                 matched = []
                 for session in details["sessions"]:
-                    if session.get("head_ref") == pull["head"]["ref"] and session.get("base_ref") == pull["base"]["ref"]:
+                    # Follow-up repairs run against the existing PR branch itself.
+                    if (session.get("head_ref") == pull["head"]["ref"]
+                            and session.get("base_ref") in {pull["base"]["ref"], pull["head"]["ref"]}):
                         if session.get("task_id") != details["id"]:
                             raise Invalid("Cloud Agent session belongs to another task")
                         matched.append({key: session.get(key) for key in ("id", "state", "created_at", "completed_at")})

@@ -933,17 +933,42 @@ class Controller:
                 if fenced is None or len(payload.encode("utf-8")) > 24_000:
                     raise Invalid("A verification amendment requires a bounded fenced JSON object")
                 delta = object_json(fenced[1])
-                require_fields(delta, ("incremental_checks",), "Verification amendment")
-                checks = delta["incremental_checks"]
-                if not isinstance(checks, list):
-                    raise Invalid("incremental_checks must be an array")
-                extra = {entry["test"] for entry in checks if isinstance(entry, dict)
-                         and isinstance(entry.get("test"), str) and browser_fixture_path(entry["test"])}
-                frozen["independent_scope"] = [*frozen["independent_scope"], *sorted(extra - set(frozen["independent_scope"]))]
+                if isinstance(delta, dict) and "inherited_test_paths" in delta:
+                    require_fields(delta, ("inherited_test_paths",), "Inherited independent scope amendment")
+                    if user["login"].casefold() not in self.pm:
+                        raise Invalid("Inherited independent scope amendment requires a configured PM")
+                    paths = delta["inherited_test_paths"]
+                    if (not isinstance(paths, list) or not 1 <= len(paths) <= 8
+                            or any(not isinstance(path, str) for path in paths)
+                            or len(set(paths)) != len(paths)
+                            or set(paths) & set(frozen["independent_scope"])
+                            or len(frozen["independent_scope"]) + len(paths) > 80):
+                        raise Invalid("Inherited independent scope amendment requires new exact test paths")
+                    _, head_tree = self.api.tree(live["head"]["sha"])
+                    _, base_tree = self.api.tree(live["base"]["sha"])
+                    for path in paths:
+                        allowed_path(path, True)
+                        if not path.endswith((".java", ".ts", ".tsx", ".js", ".jsx")) or browser_fixture_path(path):
+                            raise Invalid("Inherited independent scope requires executable tests")
+                        head_entry, base_entry = head_tree.get(path, {}), base_tree.get(path, {})
+                        if (head_entry.get("mode") != "100644" or base_entry.get("mode") != "100644"
+                                or head_entry.get("sha") != base_entry.get("sha")):
+                            raise Invalid("Inherited independent tests must be unchanged regular files in base and head")
+                    frozen["independent_scope"] = [*frozen["independent_scope"], *sorted(paths)]
+                    self.check_dependencies(issue, {"plan": frozen})
+                else:
+                    require_fields(delta, ("incremental_checks",), "Verification amendment")
+                    checks = delta["incremental_checks"]
+                    if not isinstance(checks, list):
+                        raise Invalid("incremental_checks must be an array")
+                    extra = {entry["test"] for entry in checks if isinstance(entry, dict)
+                             and isinstance(entry.get("test"), str) and browser_fixture_path(entry["test"])}
+                    frozen["independent_scope"] = [*frozen["independent_scope"], *sorted(extra - set(frozen["independent_scope"]))]
                 frozen["verification_amendment"] = match[1]
             frozen["incremental_checks"] = incremental_checks(frozen, checks)
-            if payload.strip() and frozen["incremental_checks"] == prior_checks:
-                raise Invalid("A verification amendment must change the approved observations")
+            if (payload.strip() and frozen["incremental_checks"] == prior_checks
+                    and frozen["independent_scope"] == previous["independent_scope"]):
+                raise Invalid("A verification amendment must change the approved observations or independent scope")
             implementation, _ = self.retrieve("implementer", sorted(set(refs + frozen["cases"])))
             frozen["implementation_context"] = {"revision": implementation["baseline"]["git_commit"],
                 "ids": sorted(set(refs + frozen["cases"])), "manifest_sha256": implementation["manifest_sha256"]}
