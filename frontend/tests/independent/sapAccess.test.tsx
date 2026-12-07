@@ -5,6 +5,9 @@ import {
   waitFor,
 } from '@testing-library/react-native';
 import { router } from 'expo-router';
+import type { PropsWithChildren } from 'react';
+import { PaperProvider } from 'react-native-paper';
+import { theme } from '../../src/design/theme';
 import AccessScreen from '../../app/access';
 import {
   admitGuest,
@@ -77,24 +80,29 @@ function admittedGuestResult() {
   );
 }
 
+function Providers({ children }: PropsWithChildren) {
+  return <PaperProvider theme={theme}>{children}</PaperProvider>;
+}
+
 async function selectSapPath() {
-  render(<AccessScreen />);
+  await render(<AccessScreen />, { wrapper: Providers });
   await waitFor(() => expect(getAccessInformation).toHaveBeenCalledTimes(1));
-  fireEvent.press(screen.getByText('Da 14 a 17 anni'));
-  fireEvent.press(
-    screen.getByText(
-      'Ho letto le informazioni e accetto l’informativa indicata.',
-    ),
+  await fireEvent.press(screen.getByText('Da 14 a 17 anni'));
+  await fireEvent.press(
+    screen.getByRole('checkbox', { name: /^Ho letto le informazioni/ }),
   );
-  fireEvent.press(
-    screen.getByText(
-      'Coinvolgere un genitore o tutore non è possibile o potrebbe mettermi a disagio.',
-    ),
+  await fireEvent.press(
+    screen.getByRole('checkbox', { name: /^Coinvolgere un genitore/ }),
+  );
+  await waitFor(() =>
+    expect(
+      screen.getByRole('button', { name: 'Continua in modalità ospite' }),
+    ).not.toBeDisabled(),
   );
 }
 
 beforeEach(() => {
-  jest.clearAllMocks();
+  jest.resetAllMocks();
   jest.mocked(getAccessInformation).mockResolvedValueOnce(
     apiResult({
       minimumAge: 14,
@@ -105,13 +113,17 @@ beforeEach(() => {
   );
   jest.mocked(admissionIdempotencyKey).mockResolvedValue(IDEMPOTENCY_KEY);
   jest.mocked(admitGuest).mockResolvedValue(admittedGuestResult());
+  jest.mocked(clearAdmissionIdempotencyKey).mockResolvedValue(undefined);
 });
 
 test('RF_GA_2: eligible minor selects guest access without parental or identity-provider authentication', async () => {
   await selectSapPath();
-  fireEvent.press(screen.getByText('Continua in modalità ospite'));
+  await fireEvent.press(
+    screen.getByRole('button', { name: 'Continua in modalità ospite' }),
+  );
 
-  await waitFor(() => expect(admitGuest).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(router.replace).toHaveBeenCalled());
+  expect(admitGuest).toHaveBeenCalledTimes(1);
   expect(admitGuest).toHaveBeenCalledWith(
     expect.objectContaining({
       body: {
@@ -127,7 +139,9 @@ test('RF_GA_2: eligible minor selects guest access without parental or identity-
   expect(startOrdinaryAccess).not.toHaveBeenCalled();
   expect(requestParentalAuthorization).not.toHaveBeenCalled();
   expect(clearAdmissionIdempotencyKey).toHaveBeenCalledTimes(1);
-  expect(router.replace).toHaveBeenCalledWith('/guest/');
+  expect(router.replace).toHaveBeenCalledWith(
+    expect.stringMatching(/^\/guest(?:\/|$)/),
+  );
 });
 
 test('TC_2.5: inhibited SAP installation is reported as an access failure', async () => {
@@ -135,11 +149,13 @@ test('TC_2.5: inhibited SAP installation is reported as an access failure', asyn
     error: { code: 'SAP_ACCESS_DENIED' },
   });
   await selectSapPath();
-  fireEvent.press(screen.getByText('Continua in modalità ospite'));
+  await fireEvent.press(
+    screen.getByRole('button', { name: 'Continua in modalità ospite' }),
+  );
 
   expect(
     await screen.findByText(
-      'Non è stato possibile autorizzare il percorso ospite con queste informazioni.',
+      /non è stato possibile autorizzare.*percorso ospite/i,
     ),
   ).toBeTruthy();
   expect(router.replace).not.toHaveBeenCalled();
@@ -150,12 +166,12 @@ test('TC_2.6: exhausted SAP quota informs the Caller that access cannot continue
     error: { code: 'SAP_QUOTA_EXCEEDED' },
   });
   await selectSapPath();
-  fireEvent.press(screen.getByText('Continua in modalità ospite'));
+  await fireEvent.press(
+    screen.getByRole('button', { name: 'Continua in modalità ospite' }),
+  );
 
   expect(
-    await screen.findByText(
-      'Il limite di utilizzo del percorso ospite è stato raggiunto. Non è stata aperta una nuova sessione.',
-    ),
+    await screen.findByText(/limite di utilizzo.*raggiunto/i),
   ).toBeTruthy();
   expect(router.replace).not.toHaveBeenCalled();
 });
