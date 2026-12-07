@@ -40,6 +40,26 @@ public class SapAccessController {
     this.configuredCookieName = configuredCookieName;
   }
 
+  @PostMapping("/installations")
+  public ResponseEntity<Void> prepareInstallation(
+      @RequestHeader(value = "X-Echo-SAP-Installation", required = false)
+          String nativeInstallationCredential,
+      HttpServletRequest request,
+      HttpServletResponse response) {
+    boolean nativeClient = nativeClient(request);
+    String current = nativeClient ? nativeInstallationCredential : cookieValue(request, installationCookieName());
+    String issued = service.prepareInstallation(current);
+    if (issued != null) {
+      if (nativeClient) {
+        response.setHeader(NATIVE_INSTALLATION_HEADER, issued);
+      } else {
+        setCookie(response, installationCookieName(), issued, java.time.Duration.ofDays(3650));
+      }
+    }
+    response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
+    return ResponseEntity.noContent().build();
+  }
+
   @PostMapping("/admissions")
   public ResponseEntity<GuestAdmissionAcknowledgement> admitGuest(
       @Valid @RequestBody GuestAdmissionRequest request,
@@ -53,6 +73,10 @@ public class SapAccessController {
         nativeClient
             ? nativeInstallationCredential
             : cookieValue(servletRequest, installationCookieName());
+    if (installationCredential == null
+        && "true".equals(servletRequest.getHeader("X-Echo-SAP-Bound"))) {
+      throw new SapAccessService.InvalidInstallationCredentialException();
+    }
     SapAccessService.AdmissionResult result =
         service.admit(
             request.declaredAgeCategory(),
@@ -102,6 +126,11 @@ public class SapAccessController {
   @ExceptionHandler(SapAccessService.QuotaExceededException.class)
   public ResponseEntity<SecurityConfiguration.ErrorResponse> quotaExceeded() {
     return error(HttpStatus.TOO_MANY_REQUESTS, "SAP_QUOTA_EXCEEDED");
+  }
+
+  @ExceptionHandler(SapAccessService.AdmissionBindingConflictException.class)
+  public ResponseEntity<SecurityConfiguration.ErrorResponse> admissionBindingConflict() {
+    return error(HttpStatus.CONFLICT, "SAP_ADMISSION_BINDING_CONFLICT");
   }
 
   @ExceptionHandler(SapAccessService.AdmissionConflictException.class)

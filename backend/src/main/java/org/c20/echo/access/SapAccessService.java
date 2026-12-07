@@ -38,6 +38,30 @@ public class SapAccessService {
     transactions = new TransactionTemplate(transactionManager);
   }
 
+  /** Establish the protected installation binding without creating a session or consuming quota. */
+  public String prepareInstallation(String installationCredential) {
+    validateInstallationCredential(installationCredential);
+    return transactions.execute(
+        status -> {
+          if (installationCredential != null) {
+            installations
+                .findByCredentialDigestForUpdate(AccessService.digest(installationCredential))
+                .orElseThrow(InvalidInstallationCredentialException::new);
+            return null;
+          }
+          String credential = randomValue();
+          installations.saveAndFlush(
+              new SapInstallation(UUID.randomUUID(), AccessService.digest(credential), clock.instant()));
+          return credential;
+        });
+  }
+
+  private static void validateInstallationCredential(String credential) {
+    if (credential != null && !credential.matches("[A-Za-z0-9_-]{43}")) {
+      throw new InvalidInstallationCredentialException();
+    }
+  }
+
   public AdmissionResult admit(
       String declaredAgeCategory,
       boolean parentInvolvementProblematic,
@@ -54,16 +78,20 @@ public class SapAccessService {
     if (idempotencyKey == null) {
       throw new IllegalArgumentException("An admission idempotency key is required");
     }
-    if (installationCredential != null && !installationCredential.matches("[A-Za-z0-9_-]{43}")) {
-      throw new InvalidInstallationCredentialException();
-    }
+    validateInstallationCredential(installationCredential);
 
     return transactions.execute(
         status -> {
+          String idempotencyDigest = AccessService.digest(idempotencyKey.toString());
+          admissions.lockAttempt(idempotencyDigest);
           Instant now = clock.instant();
           String issuedInstallationCredential = null;
           SapInstallation installation;
           if (installationCredential == null) {
+            // Legacy single-request clients must fail closed if the initial credential was lost.
+            if (admissions.existsByIdempotencyKeyDigest(idempotencyDigest)) {
+              throw new AdmissionBindingConflictException();
+            }
             issuedInstallationCredential = randomValue();
             installation =
                 installations.saveAndFlush(
@@ -82,7 +110,6 @@ public class SapAccessService {
             throw new AdmissionDeniedException();
           }
 
-          String idempotencyDigest = AccessService.digest(idempotencyKey.toString());
           SapAdmission previous =
               admissions
                   .findByInstallationIdAndIdempotencyKeyDigest(
@@ -104,6 +131,10 @@ public class SapAccessService {
                 issuedInstallationCredential);
           }
 
+          // A key is never proof of possession of an installation, even after storage loss.
+          if (admissions.existsByIdempotencyKeyDigest(idempotencyDigest)) {
+            throw new AdmissionBindingConflictException();
+          }
           long recentAdmissions =
               admissions.countByInstallationIdAndAdmittedAtAfter(
                   installation.getId(), policy.windowStart(now));
@@ -197,6 +228,12 @@ public class SapAccessService {
   public static final class QuotaExceededException extends RuntimeException {
     public QuotaExceededException() {
       super("The Safe Access Path usage limit has been reached");
+    }
+  }
+
+  public static final class AdmissionBindingConflictException extends RuntimeException {
+    public AdmissionBindingConflictException() {
+      super("The admission attempt belongs to an unavailable installation binding");
     }
   }
 

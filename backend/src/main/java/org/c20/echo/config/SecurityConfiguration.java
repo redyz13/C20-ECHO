@@ -116,6 +116,7 @@ public class SecurityConfiguration {
             "X-Echo-Native",
             "X-Echo-Pending",
             "X-Echo-SAP-Installation",
+            "X-Echo-SAP-Bound",
             "Idempotency-Key"));
     apiCors.setExposedHeaders(
         List.of(
@@ -147,7 +148,7 @@ public class SecurityConfiguration {
                     .permitAll()
                     .requestMatchers(HttpMethod.POST, "/api/v1/sap/abuse-reports")
                     .hasRole("HELPER")
-                    .requestMatchers(HttpMethod.POST, "/api/v1/sap/admissions")
+                    .requestMatchers(HttpMethod.POST, "/api/v1/sap/admissions", "/api/v1/sap/installations")
                     .permitAll()
                     .requestMatchers("/api/v1/access/session")
                     .hasAnyRole("CALLER", "HELPER", "SUPERVISOR")
@@ -346,7 +347,8 @@ public class SecurityConfiguration {
       return HttpMethod.POST.matches(request.getMethod())
           && ("/api/v1/access/ordinary".equals(request.getRequestURI())
               || "/api/v1/access/parental-authorization".equals(request.getRequestURI())
-              || "/api/v1/sap/admissions".equals(request.getRequestURI()));
+              || "/api/v1/sap/admissions".equals(request.getRequestURI())
+              || "/api/v1/sap/installations".equals(request.getRequestURI()));
     }
   }
 

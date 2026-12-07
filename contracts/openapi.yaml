@@ -224,6 +224,46 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '500':
           $ref: '#/components/responses/InternalError'
+  /api/v1/sap/installations:
+    post:
+      operationId: prepareSapInstallation
+      summary: Establish the protected SAP installation binding before admission
+      description: Establish or validate an opaque installation credential without creating a guest session or debiting quota.
+        Clients must finish this operation and retain the protected binding before requesting admission. An existing invalid
+        credential is rejected, not replaced. Web receives an HttpOnly cookie; native stores the returned header securely.
+      security: []
+      x-echo-actor: public applicant
+      parameters:
+        - in: header
+          name: X-Echo-SAP-Installation
+          required: false
+          schema:
+            type: string
+            minLength: 43
+            maxLength: 43
+        - in: cookie
+          name: echo-sap-installation
+          required: false
+          schema:
+            type: string
+            minLength: 43
+            maxLength: 43
+      responses:
+        '204':
+          description: Installation binding established or validated; no admission or quota debit.
+          headers:
+            Set-Cookie:
+              description: Persistent HttpOnly installation cookie when newly issued.
+              schema:
+                type: string
+            X-Echo-Native-Installation:
+              description: Newly issued installation credential for native secure storage.
+              schema:
+                type: string
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
   /api/v1/sap/admissions:
     post:
       operationId: admitGuest
@@ -233,10 +273,18 @@ paths:
         successful use atomically with admission. No SPID/CIE or parent account is required. No Caller-selected device
         identifier grants admission. Use the server-issued opaque installation credential, protected by a browser cookie
         on web or authorized secure storage on native. Store only its digest server-side; installation identity is not
-        proof of physical device identity.
+        proof of physical device identity. Supported clients first establish the binding via prepareSapInstallation and send
+        X-Echo-SAP-Bound. A retry reuses its installation and key. Legacy single-request admission is supported, but a
+        committed key without its original binding is rejected rather than authorizing access or creating another session.
       security: []
       x-echo-actor: public applicant
       parameters:
+        - in: header
+          name: X-Echo-SAP-Bound
+          required: false
+          description: Supported clients set true to require a previously established installation binding.
+          schema:
+            type: boolean
         - in: header
           name: Idempotency-Key
           required: true

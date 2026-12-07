@@ -31,6 +31,9 @@ CREATE TABLE echo.sap_admissions (
     UNIQUE (installation_id, idempotency_key_digest)
 );
 
+CREATE INDEX ix_sap_admissions_attempt_digest
+  ON echo.sap_admissions (idempotency_key_digest);
+
 CREATE INDEX ix_sap_admissions_installation_window
   ON echo.sap_admissions (installation_id, admitted_at DESC);
 

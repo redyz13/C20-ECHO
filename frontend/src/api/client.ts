@@ -16,6 +16,7 @@ import {
   saveSapInstallationCredential,
 } from '../auth/sapInstallation';
 import { createClient } from '../generated/client';
+import { prepareSapInstallation } from '../generated/sdk.gen';
 
 export { getHealth } from '../generated/sdk.gen';
 
@@ -58,10 +59,21 @@ async function authenticatedFetch(
   const headers = new Headers(request.headers);
   const native = isNativeSession();
   const url = new URL(request.url);
+  const admission = url.pathname === '/api/v1/sap/admissions';
+  const preparation = url.pathname === '/api/v1/sap/installations';
+  if (admission) {
+    // The installation must already be durably held when the admission is sent.
+    // This call uses the same transport, but the preparation path does not recurse.
+    const client = getRestClient();
+    if (!client) throw new Error('SAP transport is not configured');
+    await prepareSapInstallation({ client, throwOnError: true });
+    headers.set('X-Echo-SAP-Bound', 'true');
+  }
   if (native) {
     headers.set('X-Echo-Native', 'true');
     if (
-      url.pathname !== '/api/v1/sap/admissions' &&
+      !admission &&
+      !preparation &&
       url.pathname !== '/api/v1/access/ordinary' &&
       url.pathname !== '/api/v1/access/parental-authorization'
     ) {
@@ -70,10 +82,12 @@ async function authenticatedFetch(
         headers.set('Authorization', 'Bearer ' + sessionCredential);
       }
     }
-    if (url.pathname === '/api/v1/sap/admissions') {
+    if (admission || preparation) {
       const installationCredential = await readSapInstallationCredential();
       if (installationCredential) {
         headers.set('X-Echo-SAP-Installation', installationCredential);
+      } else if (admission) {
+        throw new Error('SAP installation credential was not persisted');
       }
     }
   }
@@ -105,7 +119,7 @@ async function authenticatedFetch(
   const sapInstallationCredential = response.headers.get(
     'X-Echo-Native-Installation',
   );
-  if (native && sapInstallationCredential) {
+  if (native && sapInstallationCredential && response.ok) {
     await saveSapInstallationCredential(sapInstallationCredential);
   }
   if (
