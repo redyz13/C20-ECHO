@@ -262,7 +262,7 @@ class SapAccessFlowTest {
             "POST",
             "/access/ordinary",
             """
-            {"declaredAgeCategory":"ADULT","consentAccepted":true,"consentVersion":"echo-access-v1","authenticationMethod":"SPID"}
+            {"declaredAgeCategory":"ADULT","consentAccepted":true,"consentVersion":"echo-access-v1","authenticationMethod":"SPID","entityCode":"ECHO-PARTNER"}
             """,
             null,
             null);
