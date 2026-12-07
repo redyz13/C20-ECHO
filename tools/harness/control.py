@@ -450,7 +450,9 @@ class Controller:
                 command = comment["body"]
                 if self.event.get("action") in {"edited", "deleted"}:
                     old = ((self.event.get("changes") or {}).get("body") or {}).get("from", command)
-                    if not issue.get("pull_request") or not old.startswith("/echo governance "):
+                    if not issue.get("pull_request"):
+                        return [issue["number"]] if old.startswith("/echo human-review ") else []
+                    if not old.startswith("/echo governance "):
                         return []
                     pull = self.api.get(f'pulls/{issue["number"]}')
                     return [-pull["number"]] if eligible(pull, self.api.repository) and linked(pull) is None else []
@@ -1928,6 +1930,140 @@ class Controller:
                 return
             raise
 
+    def human_review_requested(self, issue, approved, events):
+        # Request routing, not merge authorization. It may precede exact plan approval.
+        previous = next((entry["value"]["request"] for _, entry in events
+                         if entry["kind"] == "human-review-ready" and entry["value"]["plan"] == approved["hash"]), None)
+        if previous is not None:
+            return previous
+        for comment in self.comments(issue["number"]):
+            user = comment.get("user") or {}
+            if (comment["id"] > approved["plan_comment"] and user.get("type") == "User"
+                    and comment.get("created_at") == comment.get("updated_at")
+                    and (comment.get("body") or "").strip() == f"/echo request-human-review {approved['hash']}"
+                    and self.can_operate(user.get("login"))):
+                return comment["id"]
+        return None
+
+    def human_review_contributors(self, pull, events, comments):
+        contributors = {(pull.get("user") or {}).get("login", "").casefold()}
+        commits = list(self.api.pages(f'pulls/{pull["number"]}/commits', limit=300))
+        if len(commits) >= 250 or (type(pull.get("commits")) is int and len(commits) != pull["commits"]):
+            raise Invalid("Cannot establish the complete PR contributor list")
+        for commit in commits:
+            for field in ("author", "committer"):
+                contributors.add((commit.get(field) or {}).get("login", "").casefold())
+        owners = {item["id"]: (item.get("user") or {}).get("login", "").casefold() for item in comments}
+        for _, entry in events:
+            value = entry["value"]
+            if value.get("pr") != pull["number"]:
+                continue
+            if entry["kind"] == "human-implementation":
+                contributors.add(value["actor"].casefold())
+            if entry["kind"] == "preview" and value.get("human_recovery_comment"):
+                actor = owners.get(value["human_recovery_comment"])
+                if not actor:
+                    raise Invalid("Cannot identify a recorded human test contributor")
+                contributors.add(actor)
+        return contributors - {""}
+
+    def human_review_reply(self, issue, pull, events, ready_id, packet, citations):
+        comments = self.comments(issue["number"])
+        previous = next((entry["value"] for _, entry in reversed(events)
+                         if entry["kind"] == "human-specialist-review" and entry["value"]["key"] == packet["key"]), None)
+        header = f"/echo human-review {packet['key']}"
+        candidates = []
+        for comment in reversed(comments):
+            command, _, payload = (comment.get("body") or "").partition("\n")
+            user = comment.get("user") or {}
+            if (command.strip() == header and comment["id"] > ready_id and user.get("type") == "User"
+                    and comment.get("created_at") == comment.get("updated_at") and self.can_operate(user.get("login"))):
+                candidates.append((comment, payload, user["login"].casefold()))
+        if not candidates or previous and candidates[0][0]["id"] < previous["comment"]:
+            return None
+        comment, payload, reviewer = candidates[0]
+        if reviewer in self.human_review_contributors(pull, events, comments):
+            raise Invalid("Human specialist review requires a reviewer independent of the PR contributors")
+        fenced = re.fullmatch(r"\s*```json[ \t]*\r?\n(.*?)\r?\n```\s*", payload, re.S)
+        if not fenced or len(payload.encode("utf-8")) > 24_000:
+            raise Invalid("Human specialist review requires one bounded fenced JSON verdict")
+        reply = object_json(fenced[1])
+        require_fields(reply, ("verdict", "references", "evidence", "independent"), "Human specialist review")
+        if reply["independent"] is not True:
+            raise Invalid("The reviewer must attest they did not author the candidate changes")
+        verdict = validate_verdict({k: reply[k] for k in ("verdict", "references", "evidence")}, VERDICTS, citations)
+        decision = {**packet, "verdict": verdict, "reviewer": reviewer, "comment": comment["id"],
+                    "ready_comment": ready_id, "references": reply["references"], "evidence": reply["evidence"],
+                    "verdict_sha256": digest(reply)}
+        if previous and previous["comment"] == comment["id"] and previous != decision:
+            raise Invalid("Recorded human specialist review changed")
+        return decision
+
+    def human_specialist_review(self, issue, pull, approved, events, ci, material, review_key, request):
+        # All ordinary scope, independent publication, coverage and green-CI gates
+        # have already passed. Only the specialist judgement is substituted.
+        if not ci["green"]:
+            raise Invalid("Human specialist review requires green candidate CI")
+        require_complete_green_ci(ci)
+        data, _, _ = self.task_context("reviewer", approved, material)
+        verification = data["verification_scope"]
+        # Prior negative judgements are advisory history, not reused authorizations.
+        # Include them even when a verification amendment preceded a policy refresh.
+        history = [comment_id for comment_id, entry in events if entry["kind"] == "review"
+                   and entry["value"].get("verdict") != "PASS"]
+        # The candidate SHA is a transport identity; equivalent regenerated merge
+        # commits share the same validated tree, parents and review evidence hash.
+        packet = {"key": review_key, "pr": pull["number"], "plan": approved["hash"], "request": request,
+                  "head": ci["head"], "base": ci["base"], "tree": ci["tree"],
+                  "oracle": material["oracle"]["sha256"], "ci_evidence_sha256": review_evidence_hash(ci),
+                  "context": data["context_manifest"], "ai_review_comments": history,
+                  "verified_incremental_checks": [item["id"] for item in verification["incremental_checks"]],
+                  "product_requirements_open": verification["product_requirements_open"]}
+        existing = [(comment_id, entry["value"]) for comment_id, entry in events if entry["kind"] == "human-review-ready"
+                    and entry["value"]["key"] == review_key]
+        if not existing:
+            packet["ci_observation"] = {"candidate": ci["sha"], "run": ci["id"], "attempt": ci["attempt"]}
+            manifest_dir = os.environ.get("ECHO_MANIFESTS")
+            if manifest_dir:
+                folder = Path(manifest_dir)
+                folder.mkdir(parents=True, exist_ok=True)
+                (folder / f"human-review-{review_key}.json").write_text(canonical(data), encoding="utf-8")
+            observations = ", ".join(f"#{item}" for item in history) or "none recorded"
+            self.record(issue["number"], "human-review-ready", packet,
+                        f"Human specialist review requested for `{review_key}`.\n\n"
+                        f"Plan `{approved['hash']}`; HEAD `{ci['head']}`; base `{ci['base']}`; "
+                        f"candidate `{ci['sha']}`; CI `{ci['id']}:{ci['attempt']}`; tree `{ci['tree']}`.\n\n"
+                        f"Prior AI negative review comment IDs: {observations}. Review those findings against the "
+                        f"current candidate, ground truth, CI and supplementary evidence. Context: run `{self.run_id}`. "
+                        "Do not claim unexecuted product/platform verification.\n\n"
+                        f"An independent write/admin collaborator must post `/echo human-review {review_key}` followed "
+                        "by fenced JSON with verdict, references, evidence (reasoned assessment, including any residual "
+                        "obligations), and independent: true. PASS, CHANGES_REQUESTED or INCONCLUSIVE. "
+                        "References must be retrieved baseline paths. No author may review their own changes.")
+            return None
+        ready_id, stored = existing[-1]
+        packet["ci_observation"] = stored["ci_observation"]
+        if len(existing) != 1 or stored != packet:
+            raise Invalid("Human specialist review request no longer matches authenticated evidence")
+        decision = self.human_review_reply(issue, pull, events, ready_id, packet, data["citations"])
+        if decision is not None and not any(entry["kind"] == "human-specialist-review" and entry["value"] == decision
+                                            for _, entry in events):
+            self.record(issue["number"], "human-specialist-review", decision,
+                        f"Human specialist review — **{decision['verdict']}** for `{review_key}` "
+                        f"by @{decision['reviewer']}.\n\n{decision['evidence']}")
+        return decision
+
+    def revalidate_human_review(self, issue, pull, approved, decision, material):
+        self.check_approval_current(approved)
+        events = self.records(issue["number"], self.comments(issue["number"]))
+        packet = next((entry["value"] for comment_id, entry in events
+                       if entry["kind"] == "human-review-ready" and comment_id == decision["ready_comment"]), None)
+        if packet is None:
+            raise ReconciliationWait("Human specialist review request is no longer available")
+        data, _, _ = self.task_context("reviewer", approved, material)
+        if self.human_review_reply(issue, pull, events, decision["ready_comment"], packet, data["citations"]) != decision:
+            raise ReconciliationWait("Human specialist review decision changed or is no longer authorized")
+
     def process_pull(self, issue, pull, approved, events, preview, result):
         if self.refreshing_base(issue, pull, events):
             return
@@ -2158,8 +2294,19 @@ class Controller:
         prior = next((entry["value"] for _, entry in reversed(events) if entry["kind"] == "review"
                       and entry["value"].get("plan") == approved["hash"]
                       and all(entry["value"].get(key) == ci[key] for key in ("head", "base", "tree"))), None)
-        new_review = prior is None or prior["key"] != review_key
-        if new_review:
+        human_request = self.human_review_requested(issue, approved, events)
+        human_decision = None
+        new_review = human_request is None and (prior is None or prior["key"] != review_key)
+        if human_request is not None:
+            if not self.human_replay_idle(pull, events):
+                raise ReconciliationWait("Awaiting completion of independent replay before human specialist review")
+            human_decision = self.human_specialist_review(issue, pull, approved, events, ci, material, review_key, human_request)
+            if human_decision is None:
+                self.api.labels(issue["number"], PLAN_LABELS | WORK_STAGES, ["stage:blocked"])
+                self.status(pull, "pending", "Awaiting independent human specialist review")
+                return
+            prior = human_decision
+        elif new_review:
             self.status(pull, "pending", "Specialist review required for current CI evidence")
             verdict, reply, data = self.verdict_task(issue, events, review_key, "reviewer", approved, material, tree,
                                                       [*paths, *(item["test"] for item in verification["incremental_checks"])])
@@ -2198,8 +2345,13 @@ class Controller:
                 raise Invalid("Merge candidate changed while marking the PR ready")
         self.api.labels(live["number"], REPAIRS, ["stage:test", "stage:review"])
         self.api.labels(issue["number"], PLAN_LABELS | WORK_STAGES, ["stage:review"])
-        self.status(live, "success", "Current merge candidate CI, traceability and specialist review verified",
-                    ci=ci, authorization=review_key, revalidate=lambda: self.check_approval_current(approved))
+        if human_decision is not None:
+            self.status(live, "success", "Current merge candidate CI, traceability and human specialist review verified",
+                        ci=ci, authorization=digest([review_key, human_decision["comment"], human_decision["verdict_sha256"]]),
+                        revalidate=lambda: self.revalidate_human_review(issue, live, approved, human_decision, material))
+        else:
+            self.status(live, "success", "Current merge candidate CI, traceability and specialist review verified",
+                        ci=ci, authorization=review_key, revalidate=lambda: self.check_approval_current(approved))
 
     def recover_coverage(self, issue, pull, approved, events, tree, tree_sha, lineage, material, ci, key,
                          absent, preview, result):
