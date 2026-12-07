@@ -148,7 +148,8 @@ public class SecurityConfiguration {
                     .permitAll()
                     .requestMatchers(HttpMethod.POST, "/api/v1/sap/abuse-reports")
                     .hasRole("HELPER")
-                    .requestMatchers(HttpMethod.POST, "/api/v1/sap/admissions", "/api/v1/sap/installations")
+                    .requestMatchers(
+                        HttpMethod.POST, "/api/v1/sap/admissions", "/api/v1/sap/installations")
                     .permitAll()
                     .requestMatchers("/api/v1/access/session")
                     .hasAnyRole("CALLER", "HELPER", "SUPERVISOR")

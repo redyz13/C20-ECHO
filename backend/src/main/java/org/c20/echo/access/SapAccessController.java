@@ -47,7 +47,10 @@ public class SapAccessController {
       HttpServletRequest request,
       HttpServletResponse response) {
     boolean nativeClient = nativeClient(request);
-    String current = nativeClient ? nativeInstallationCredential : cookieValue(request, installationCookieName());
+    String current =
+        nativeClient
+            ? nativeInstallationCredential
+            : cookieValue(request, installationCookieName());
     String issued = service.prepareInstallation(current);
     if (issued != null) {
       if (nativeClient) {

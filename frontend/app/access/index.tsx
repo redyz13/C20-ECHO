@@ -276,9 +276,10 @@ export default function AccessInformation() {
           ? 'Il limite di utilizzo del percorso ospite è stato raggiunto. Non è stata aperta una nuova sessione.'
           : code === 'SAP_ADMISSION_BINDING_CONFLICT'
             ? 'Il tentativo precedente è associato a un’installazione non disponibile. Non è stata aperta una nuova sessione.'
-            : code === 'SAP_INSTALLATION_INVALID' || code === 'SAP_ACCESS_DENIED'
-            ? 'Non è stato possibile autorizzare il percorso ospite con queste informazioni.'
-            : 'Non è stato possibile completare l’accesso ospite. Puoi riprovare.',
+            : code === 'SAP_INSTALLATION_INVALID' ||
+                code === 'SAP_ACCESS_DENIED'
+              ? 'Non è stato possibile autorizzare il percorso ospite con queste informazioni.'
+              : 'Non è stato possibile completare l’accesso ospite. Puoi riprovare.',
       );
       setMessageTone('error');
     } finally {

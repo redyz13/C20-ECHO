@@ -51,7 +51,8 @@ public class SapAccessService {
           }
           String credential = randomValue();
           installations.saveAndFlush(
-              new SapInstallation(UUID.randomUUID(), AccessService.digest(credential), clock.instant()));
+              new SapInstallation(
+                  UUID.randomUUID(), AccessService.digest(credential), clock.instant()));
           return credential;
         });
   }
