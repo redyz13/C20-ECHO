@@ -13,6 +13,7 @@ x-echo-contract-review:
     - Marking a fallback report reviewed does not change its contents.
     - Access outcomes are returned through REST without holding a transaction during provider waits.
     - Proposal withdrawal is an internal server action, not a Caller permission.
+    - I03 PM-approved additive amendment (TC_1.3, TC_2.4): AccessOutcome.accountCreated distinguishes new registration from returning access. It is returned only after successful admission.
   evidence: |-
     PM review of the shared REST contract — 6 December 2026.
     Reviewed revision: ca98ed4d93ca017b0248ab2961697111da56bebc (PR #3).
@@ -2211,6 +2212,9 @@ components:
           format: uuid
         session:
           $ref: '#/components/schemas/AccessSession'
+        accountCreated:
+          type: boolean
+          description: Present on AUTHENTICATED ordinary access outcomes only. True when this admission created a new account; false when it reused an existing account. Omitted on all other outcomes.
       description: Session is present only after verified admission. A challenge is returned only when parental
         authorization is required and is bound to the initiating flow. Provider technical failures use an error
         response.
