@@ -12,17 +12,23 @@ import {
 import { InformationNotice } from '../../components/access/InformationNotice';
 import { AppButton } from '../../components/ui/AppButton';
 import { StatusBanner } from '../../components/ui/StatusBanner';
-import { getRestClient } from '../../src/api/client';
+import { getApiErrorCode, getRestClient } from '../../src/api/client';
 import {
+  admitGuest,
   getAccessInformation,
   requestParentalAuthorization,
   startOrdinaryAccess,
 } from '../../src/generated/sdk.gen';
 import type {
   AccessOutcome,
+  GuestAdmissionRequest,
   OrdinaryAccessRequest,
 } from '../../src/generated/types.gen';
 import { colors, foundations } from '../../src/design/theme';
+import {
+  admissionIdempotencyKey,
+  clearAdmissionIdempotencyKey,
+} from '../../src/auth/sapInstallation';
 
 type DeclaredAgeCategory = OrdinaryAccessRequest['declaredAgeCategory'];
 
@@ -65,6 +71,8 @@ export default function AccessInformation() {
   const [declaredAgeCategory, setDeclaredAgeCategory] =
     useState<DeclaredAgeCategory | null>(null);
   const [consentAccepted, setConsentAccepted] = useState(false);
+  const [parentInvolvementProblematic, setParentInvolvementProblematic] =
+    useState(false);
   const [noticeVersion, setNoticeVersion] = useState<string>();
   const [informationRetry, setInformationRetry] = useState(0);
   const [challengeId, setChallengeId] = useState<string>();
@@ -220,6 +228,65 @@ export default function AccessInformation() {
     }
   }
 
+  async function beginSapAdmission() {
+    if (
+      declaredAgeCategory !== 'MINOR' ||
+      !parentInvolvementProblematic ||
+      !consentAccepted ||
+      !noticeVersion
+    ) {
+      return;
+    }
+    const client = getRestClient();
+    if (!client) {
+      setMessage(
+        'Il servizio di accesso non è configurato in questo ambiente.',
+      );
+      setMessageTone('error');
+      return;
+    }
+    setBusy(true);
+    setMessage(undefined);
+    try {
+      const request: GuestAdmissionRequest = {
+        declaredAgeCategory: 'AGE_14_TO_17',
+        parentInvolvementProblematic: true,
+        consentAccepted: true,
+        consentVersion: noticeVersion,
+      };
+      const { data } = await admitGuest({
+        client,
+        body: request,
+        headers: { 'Idempotency-Key': await admissionIdempotencyKey() },
+        throwOnError: true,
+      });
+      if (
+        data.status !== 'ADMITTED' ||
+        data.session.mode !== 'SAP_GUEST' ||
+        data.session.role !== 'CALLER'
+      ) {
+        throw new Error('SAP admission response was invalid');
+      }
+      await clearAdmissionIdempotencyKey();
+      router.replace('/guest/');
+    } catch (error) {
+      const code = getApiErrorCode(error);
+      setMessage(
+        code === 'SAP_QUOTA_EXCEEDED'
+          ? 'Il limite di utilizzo del percorso ospite è stato raggiunto. Non è stata aperta una nuova sessione.'
+          : code === 'SAP_ADMISSION_BINDING_CONFLICT'
+            ? 'Il tentativo precedente è associato a un’installazione non disponibile. Non è stata aperta una nuova sessione.'
+            : code === 'SAP_INSTALLATION_INVALID' ||
+                code === 'SAP_ACCESS_DENIED'
+              ? 'Non è stato possibile autorizzare il percorso ospite con queste informazioni.'
+              : 'Non è stato possibile completare l’accesso ospite. Puoi riprovare.',
+      );
+      setMessageTone('error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <ScrollView contentContainerStyle={styles.content}>
       <Text
@@ -239,13 +306,14 @@ export default function AccessInformation() {
           Quanti anni hai?
         </Text>
         <Text variant="bodyMedium" style={styles.copy}>
-          La risposta serve a scegliere il percorso; l’età viene verificata
-          tramite il servizio di identità.
+          La risposta serve a scegliere il percorso; nel percorso ordinario
+          l’età viene verificata tramite il servizio di identità.
         </Text>
         <RadioButton.Group
-          onValueChange={(value) =>
-            setDeclaredAgeCategory(value as DeclaredAgeCategory)
-          }
+          onValueChange={(value) => {
+            setDeclaredAgeCategory(value as DeclaredAgeCategory);
+            setParentInvolvementProblematic(false);
+          }}
           value={declaredAgeCategory ?? ''}
         >
           <RadioButton.Item label="Meno di 14 anni" value="UNDER_14" />
@@ -257,6 +325,15 @@ export default function AccessInformation() {
           status={consentAccepted ? 'checked' : 'unchecked'}
           onPress={() => setConsentAccepted((accepted) => !accepted)}
         />
+        {declaredAgeCategory === 'MINOR' ? (
+          <Checkbox.Item
+            label="Coinvolgere un genitore o tutore non è possibile o potrebbe mettermi a disagio."
+            status={parentInvolvementProblematic ? 'checked' : 'unchecked'}
+            onPress={() =>
+              setParentInvolvementProblematic((problematic) => !problematic)
+            }
+          />
+        ) : null}
       </View>
       {declaredAgeCategory === 'UNDER_14' ? (
         <StatusBanner
@@ -288,6 +365,15 @@ export default function AccessInformation() {
               onPress={() => void requestParentAuthorization()}
             >
               Verifica autorizzazione genitore/tutore
+            </AppButton>
+          ) : null}
+          {declaredAgeCategory === 'MINOR' && parentInvolvementProblematic ? (
+            <AppButton
+              kind="secondary"
+              disabled={busy || !consentAccepted || !noticeVersion}
+              onPress={() => void beginSapAdmission()}
+            >
+              Continua in modalità ospite
             </AppButton>
           ) : null}
         </View>

@@ -5,11 +5,18 @@ import {
   getCsrfToken,
   isNativeSession,
   readPendingBinding,
+  readSessionCredential,
   savePendingBinding,
+  saveSapSessionCredential,
   saveSessionCredential,
   setCsrfToken,
 } from '../auth/session';
+import {
+  readSapInstallationCredential,
+  saveSapInstallationCredential,
+} from '../auth/sapInstallation';
 import { createClient } from '../generated/client';
+import { prepareSapInstallation } from '../generated/sdk.gen';
 
 export { getHealth } from '../generated/sdk.gen';
 
@@ -51,12 +58,43 @@ async function authenticatedFetch(
   const request = input instanceof Request ? input : new Request(input, init);
   const headers = new Headers(request.headers);
   const native = isNativeSession();
-  if (native) headers.set('X-Echo-Native', 'true');
+  const url = new URL(request.url);
+  const admission = url.pathname === '/api/v1/sap/admissions';
+  const preparation = url.pathname === '/api/v1/sap/installations';
+  if (admission) {
+    // The installation must already be durably held when the admission is sent.
+    // This call uses the same transport, but the preparation path does not recurse.
+    const client = getRestClient();
+    if (!client) throw new Error('SAP transport is not configured');
+    await prepareSapInstallation({ client, throwOnError: true });
+    headers.set('X-Echo-SAP-Bound', 'true');
+  }
+  if (native) {
+    headers.set('X-Echo-Native', 'true');
+    if (
+      !admission &&
+      !preparation &&
+      url.pathname !== '/api/v1/access/ordinary' &&
+      url.pathname !== '/api/v1/access/parental-authorization'
+    ) {
+      const sessionCredential = await readSessionCredential();
+      if (sessionCredential) {
+        headers.set('Authorization', 'Bearer ' + sessionCredential);
+      }
+    }
+    if (admission || preparation) {
+      const installationCredential = await readSapInstallationCredential();
+      if (installationCredential) {
+        headers.set('X-Echo-SAP-Installation', installationCredential);
+      } else if (admission) {
+        throw new Error('SAP installation credential was not persisted');
+      }
+    }
+  }
   if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method.toUpperCase())) {
     const csrf = getCsrfToken();
     if (csrf) headers.set('X-Echo-CSRF', csrf);
   }
-  const url = new URL(request.url);
   if (native && url.pathname === '/api/v1/access/parental-authorization') {
     const pending = await readPendingBinding();
     if (pending) headers.set('X-Echo-Pending', pending);
@@ -70,8 +108,19 @@ async function authenticatedFetch(
   if (responseCsrf) setCsrfToken(responseCsrf);
   const sessionCredential = response.headers.get('X-Echo-Native-Session');
   if (native && sessionCredential !== null) {
-    if (sessionCredential) await saveSessionCredential(sessionCredential);
-    else await clearSessionCredential();
+    if (sessionCredential && url.pathname === '/api/v1/sap/admissions') {
+      await saveSapSessionCredential(sessionCredential);
+    } else if (sessionCredential) {
+      await saveSessionCredential(sessionCredential);
+    } else {
+      await clearSessionCredential();
+    }
+  }
+  const sapInstallationCredential = response.headers.get(
+    'X-Echo-Native-Installation',
+  );
+  if (native && sapInstallationCredential && response.ok) {
+    await saveSapInstallationCredential(sapInstallationCredential);
   }
   if (
     native &&

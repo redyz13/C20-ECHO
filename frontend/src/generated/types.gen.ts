@@ -631,8 +631,54 @@ export type GetAccessSessionResponses = {
 
 export type GetAccessSessionResponse = GetAccessSessionResponses[keyof GetAccessSessionResponses];
 
+export type PrepareSapInstallationData = {
+    body?: never;
+    headers?: {
+        'X-Echo-SAP-Installation'?: string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/sap/installations';
+};
+
+export type PrepareSapInstallationErrors = {
+    /**
+     * The authenticated actor is not authorized for this resource or operation.
+     */
+    403: ErrorResponse;
+    /**
+     * Unexpected failure. Response contains no stack trace or sensitive data.
+     */
+    500: ErrorResponse;
+};
+
+export type PrepareSapInstallationError = PrepareSapInstallationErrors[keyof PrepareSapInstallationErrors];
+
+export type PrepareSapInstallationResponses = {
+    /**
+     * Installation binding established or validated; no admission or quota debit.
+     */
+    204: void;
+};
+
+export type PrepareSapInstallationResponse = PrepareSapInstallationResponses[keyof PrepareSapInstallationResponses];
+
 export type AdmitGuestData = {
     body: GuestAdmissionRequest;
+    headers: {
+        /**
+         * Supported clients set true to require a previously established installation binding.
+         */
+        'X-Echo-SAP-Bound'?: boolean;
+        /**
+         * A fresh UUID for this installation-scoped admission attempt.
+         */
+        'Idempotency-Key': string;
+        /**
+         * Native clients send the server-issued credential from secure storage; web clients use the HttpOnly cookie.
+         */
+        'X-Echo-SAP-Installation'?: string;
+    };
     path?: never;
     query?: never;
     url: '/api/v1/sap/admissions';
