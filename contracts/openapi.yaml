@@ -1625,6 +1625,12 @@ components:
           enum:
             - SPID
             - CIE
+        entityCode:
+          type: string
+          minLength: 1
+          maxLength: 40
+          pattern: '^[A-Za-z0-9_-]+$'
+          description: Partner organization code required when the verified identity is a Helper or Supervisor.
     ParentalAuthorizationRequest:
       type: object
       additionalProperties: false

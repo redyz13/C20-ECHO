@@ -10,8 +10,6 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.Semaphore;
 
 final class MockIdentityProvider implements IdentityProvider {
-  private static final String SIMULATED_SUBJECT = "simulated-subject";
-  private static final String SIMULATED_SUBJECT_DIGEST = subjectDigest(SIMULATED_SUBJECT);
   private final MockExternalServicesFactory.SimulationSettings settings;
   private final ScheduledExecutorService scheduler;
   private final Semaphore inFlight;
@@ -35,7 +33,7 @@ final class MockIdentityProvider implements IdentityProvider {
         () ->
             new AuthenticationResult(
                 true,
-                SIMULATED_SUBJECT,
+                simulatedSubject(),
                 settings.identityRole(),
                 settings.identityAgeCategory(),
                 AuthenticationResult.syntheticBirthDate(settings.identityAgeCategory()),
@@ -62,7 +60,7 @@ final class MockIdentityProvider implements IdentityProvider {
       String subjectReference) {
     // The access service passes the digest bound to its single-use pending challenge.
     // Match only the configured synthetic minor; no real parental identity is verified.
-    if (!SIMULATED_SUBJECT_DIGEST.equals(subjectReference)
+    if (!subjectDigest(simulatedSubject()).equals(subjectReference)
         || settings.identityAuthentication() != MockExternalServicesFactory.Outcome.SUCCESS
         || settings.identityAgeCategory() != AgeCategory.MINOR) {
       return CompletableFuture.completedFuture(new ParentalAuthorizationResult(false));
@@ -79,5 +77,15 @@ final class MockIdentityProvider implements IdentityProvider {
     } catch (NoSuchAlgorithmException exception) {
       throw new IllegalStateException("Synthetic identity digest is unavailable", exception);
     }
+  }
+
+  private String simulatedSubject() {
+    if (settings.identityRole() == Role.CALLER) {
+      return "simulated-subject";
+    }
+    return "simulated-subject:"
+        + settings.identityRole().name()
+        + ":"
+        + settings.identityAgeCategory().name();
   }
 }

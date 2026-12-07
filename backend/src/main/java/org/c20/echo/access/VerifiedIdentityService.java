@@ -69,6 +69,11 @@ public class VerifiedIdentityService {
   }
 
   public CompletionStage<Boolean> verifyQualification(IdentityProvider.Role role) {
+    return verifyQualification(role, null);
+  }
+
+  public CompletionStage<Boolean> verifyQualification(
+      IdentityProvider.Role role, String partnerCode) {
     PartnerQualificationProvider.QualificationRole qualificationRole =
         switch (role) {
           case HELPER -> PartnerQualificationProvider.QualificationRole.HELPER;
@@ -78,8 +83,11 @@ public class VerifiedIdentityService {
     if (qualificationRole == null) {
       return CompletableFuture.completedFuture(true);
     }
+    if (partnerCode == null || partnerCode.isBlank()) {
+      return CompletableFuture.completedFuture(false);
+    }
     return qualificationProvider
-        .verify(qualificationRole)
+        .verify(qualificationRole, partnerCode, "ROLE_ADMISSION")
         .thenApply(result -> result != null && result.qualified());
   }
 

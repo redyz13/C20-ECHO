@@ -62,7 +62,8 @@ public class AccessController {
             request.declaredAgeCategory(),
             request.consentAccepted(),
             request.consentVersion(),
-            request.authenticationMethod())
+            request.authenticationMethod(),
+            request.entityCode())
         .thenApply(result -> writeAccessResult(result, servletRequest, response));
   }
 
@@ -229,7 +230,8 @@ public class AccessController {
       @NotBlank @Pattern(regexp = "UNDER_14|MINOR|ADULT") String declaredAgeCategory,
       @AssertTrue boolean consentAccepted,
       @NotBlank @Size(max = 40) String consentVersion,
-      @NotBlank @Pattern(regexp = "SPID|CIE") String authenticationMethod) {}
+      @NotBlank @Pattern(regexp = "SPID|CIE") String authenticationMethod,
+      @Size(min = 1, max = 40) @Pattern(regexp = "[A-Za-z0-9_-]+") String entityCode) {}
 
   public record ParentalAuthorizationRequest(@NotNull UUID accessChallengeId) {}
 }

@@ -19,7 +19,10 @@ public class Account {
   @Column(nullable = false, length = 16)
   private String role;
 
-  @Column(name = "age_category", nullable = false, length = 16)
+  @Column(name = "entity_code", length = 40)
+  private String entityCode;
+
+  @Column(name = "age_category", length = 16)
   private String ageCategory;
 
   @Column(name = "identity_format", nullable = false, length = 32)
@@ -92,6 +95,14 @@ public class Account {
     return role;
   }
 
+  public String getEntityCode() {
+    return entityCode;
+  }
+
+  public void setEntityCode(String entityCode) {
+    this.entityCode = entityCode;
+  }
+
   public String getAgeCategory() {
     return ageCategory;
   }
@@ -107,5 +118,14 @@ public class Account {
 
   public EncryptedValue consentEnvelope() {
     return new EncryptedValue(consentFormat, consentKeyVersion, consentNonce, consentCiphertext);
+  }
+
+  public void anonymize(String replacementDigest) {
+    identityDigest = replacementDigest;
+    identityCiphertext = "";
+    consentCiphertext = "";
+    entityCode = null;
+    ageCategory = null;
+    role = "DELETED";
   }
 }

@@ -32,4 +32,13 @@ final class MockPartnerQualificationProvider implements PartnerQualificationProv
         () -> new QualificationResult(true),
         () -> new QualificationResult(false));
   }
+
+  @Override
+  public CompletionStage<QualificationResult> verify(
+      QualificationRole role, String partnerCode, String qualificationCode) {
+    if (!"ECHO-PARTNER".equals(partnerCode) || !"ROLE_ADMISSION".equals(qualificationCode)) {
+      return java.util.concurrent.CompletableFuture.completedFuture(new QualificationResult(false));
+    }
+    return verify(role);
+  }
 }
