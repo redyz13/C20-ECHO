@@ -348,11 +348,14 @@ class CloudTransportTests(unittest.TestCase):
         session = {"id": "session-id", "task_id": "task-id", "head_ref": "sample", "base_ref": "main",
                    "created_at": STAMP, "completed_at": STAMP, "state": "completed", "prompt": "not returned"}
         listing = {"tasks": [task, {"id": "other-pr", "artifacts": [{**artifact, "data": {"id": 88}}]}]}
-        details = {**task, "state": "completed", "sessions": [session, {**session, "head_ref": "other"}]}
+        repair = {**session, "id": "repair-id", "base_ref": "sample"}
+        details = {**task, "state": "completed", "sessions": [session, repair,
+                   {**session, "head_ref": "other"}, {**session, "base_ref": "other"}]}
         with patch.object(api, "request", side_effect=[listing, details]) as request:
             sessions = api.cloud_sessions(pull.pull, STAMP)
-        self.assertEqual(sessions, [{"id": "session-id", "created_at": STAMP, "completed_at": STAMP,
-                                    "state": "completed", "task_state": "completed"}])
+        self.assertEqual(sessions, [{"id": identifier, "created_at": STAMP, "completed_at": STAMP,
+                                    "state": "completed", "task_state": "completed"}
+                                   for identifier in ("session-id", "repair-id")])
         endpoint = f"agents/repos/{REPO}/tasks"
         options = {"publish": True, "api_version": "2026-03-10"}
         self.assertEqual(request.call_args_list, [
@@ -1017,6 +1020,69 @@ class ControllerFlowTests(unittest.TestCase):
                 self.responses["tester"] = reply
                 with self.assertRaises(control.AgentFailure):
                     controller.generate_tests(approved, {}, {TEST}, {"mode": "initial"})
+        self.assertFalse(self.api.pushes)
+
+    def test_refresh_adds_only_unchanged_inherited_independent_tests_with_pm_approval(self):
+        original = self.approved_pull()
+        controller = self.controller()
+        path = "backend/src/test/java/org/c20/echo/independent/InheritedTest.java"
+        self.api.trees[BASE][path] = ORIGINAL
+        self.api.trees[HEAD][path] = ORIGINAL
+        controller.policy = "inherited-scope-policy"
+        command = f"/echo refresh-plan {original['hash']} {HEAD}\n```json\n" + json.dumps({"inherited_test_paths": [path]}) + "\n```"
+        self.api.comment(7, PM, command)
+        controller.reconcile(7)
+        events = controller.records(7, controller.comments(7))
+        refreshed = [entry["value"] for _, entry in events if entry["kind"] == "plan"][-1]
+        plan = refreshed["plan"]
+        self.assertEqual(plan["independent_scope"], [*original["plan"]["independent_scope"], path])
+        for field in ("scope", "references", "cases", "acceptance", "implementation", "incremental_checks"):
+            self.assertEqual(plan[field], original["plan"][field])
+        self.assertEqual(plan["verification_amendment"], original["hash"])
+        self.assertEqual(plan["resume_head"], HEAD)
+        self.assertIn({"name": "stage:awaiting-approval"}, self.api.issue["labels"])
+        self.assertFalse(self.api.pushes)
+        self.api.comment(7, PM, f"/echo approve {refreshed['hash']}")
+        controller.reconcile(7)
+        events = controller.records(7, controller.comments(7))
+        self.assertEqual([entry["value"]["hash"] for _, entry in events if entry["kind"] == "approval"][-1], refreshed["hash"])
+        self.assertFalse(self.api.pushes)
+        self.api.add_ci({"inherited-regression": case("error", path)}, green=False)
+        self.responses["triage"] = {"failures": [{"id": "inherited-regression", "kind": "TEST_DEFECT",
+            "confidence": "HIGH", "files": [path], "reference": SPEC, "evidence": "The fixture needs adaptation."}]}
+        self.api.comment(7, PM, f"/echo recover-tests {refreshed['hash']} {HEAD} current\n```json\n"
+                         + json.dumps({"files": {path: REPAIRED}}) + "\n```")
+        with tempfile.TemporaryDirectory() as output:
+            preview = Path(output) / "proposal.json"
+            controller.reconcile(7, preview=preview)
+            proposal = json.loads(preview.read_text(encoding="utf-8"))
+        self.assertEqual(proposal.get("kind", "repair"), "repair")
+        self.assertEqual(proposal["files"], {path: REPAIRED})
+        self.assertEqual(proposal["targets"], ["inherited-regression"])
+        self.assertIn("human_recovery", proposal)
+        self.assertNotIn("tester", self.invocations)
+        self.assertFalse(self.api.pushes)
+
+    def test_refresh_rejects_non_pm_or_changed_or_new_inherited_test_paths(self):
+        original = self.approved_pull()
+        controller = self.controller()
+        path = "backend/src/test/java/org/c20/echo/independent/InheritedTest.java"
+        self.api.trees[BASE][path] = ORIGINAL
+        self.api.trees[HEAD][path] = ORIGINAL
+        controller.policy = "inherited-scope-policy"
+        for actor, paths, changed, expected in (
+                (TM, [path], False, "configured PM"),
+                (PM, [path], True, "unchanged regular files"),
+                (PM, [path.replace("Inherited", "Missing")], False, "unchanged regular files"),
+                (PM, [TEST], False, "new exact test paths"),
+                (PM, [APPLICATION], False, "different authority")):
+            with self.subTest(actor=actor, paths=paths, changed=changed):
+                self.api.trees[HEAD][path] = REPAIRED if changed else ORIGINAL
+                command = f"/echo refresh-plan {original['hash']} {HEAD}\n```json\n" + json.dumps({"inherited_test_paths": paths}) + "\n```"
+                comment = self.api.comment(7, actor, command)
+                with self.assertRaisesRegex(control.Invalid, expected):
+                    controller.reconcile(7)
+                self.api.comments[7].remove(comment)
         self.assertFalse(self.api.pushes)
 
     def test_initial_tester_exhaustion_resumes_after_exact_policy_refresh_with_frozen_oracles(self):
