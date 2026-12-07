@@ -15,6 +15,31 @@ base refresh, Cloud Agent session or isolated replay to finish before intervenin
 The existing PM approval process remains unchanged. Never share credentials or
 ledger keys in a comment.
 
+## Unapproved planning amendment
+
+A configured PM with repository write access may correct an unapproved, ready
+plan before any assignment or linked PR exists. This also permits a policy-only
+snapshot refresh when the Issue and source baseline are unchanged. Post a new,
+unedited Issue comment with the exact latest ready plan digest and a complete
+replacement application scope, implementation description and summary:
+
+````text
+/echo amend-plan <unapproved-plan-sha256>
+```json
+{"summary":"Corrected plan","scope":["frontend/src/example.ts"],"implementation":["Implement the exact approved operation"],"reason":"Correct a missing or overlapping application path"}
+```
+````
+
+The controller keeps the original Issue, references, dependencies, acceptance,
+independent scope, test cases, incremental observations, verification and risks;
+validates the new exact paths and all preserved obligations; and records a signed
+replacement plan. The former digest is superseded even if its snapshot is still
+current. A separate `/echo approve <new-digest>` is mandatory. This mechanism
+never grants implementation ownership or bypasses scope admission. Coordinate
+any exception to an Issue's architectural ownership restrictions explicitly;
+changing an implementation plan is not permission to change product requirements.
+Do not use it to recover an active or previously approved implementation.
+
 ## Implementation
 
 Post `/echo resume-implementation <approved-plan-sha256> <pr-head-sha>`.

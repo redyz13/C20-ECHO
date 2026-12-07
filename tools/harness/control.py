@@ -23,7 +23,7 @@ from formatting import formatter_kind, normalize
 from github import APIError, GitHub, quoted
 from model import (
     CHECK_EXIT_CLAIM, COVERAGE_ADDITION_LIMIT, DIGEST, SHA, TEST_DIFF_LIMIT, TEST_FILE_BYTES, TEST_FILE_LIMIT, VERDICTS,
-    IndependentScopeViolation, Invalid, InvalidSchema, allowed_path, authorize_approval, candidate_key,
+    IndependentScopeViolation, Invalid, InvalidSchema, PLAN_READY_FIELDS, allowed_path, authorize_approval, candidate_key,
     canonical, coverage_additions, coverage_progress, decide, dependencies, digest, enforce_diff, extend_scope,
     browser_fixture, browser_fixture_path, guard_product_claims, incremental_checks, independent, issue_verification,
     media_test_path, missing_issue_obligations, object_json,
@@ -341,7 +341,7 @@ class AdmissionWait(Invalid):
 
 def planning_boundary(events):
     return max((comment_id for comment_id, event in events if event["kind"] == "plan"
-                and event["value"].get("origin") == "planning"), default=0)
+                and event["value"].get("origin") in {"planning", "planning-amendment"}), default=0)
 
 
 def current_approvals(events, snapshot):
@@ -636,6 +636,91 @@ class Controller:
         status = existing["plan"]["status"]
         target = "stage:awaiting-approval" if status == "READY_FOR_APPROVAL" else "stage:blocked"
         self.api.labels(number, PLAN_LABELS, [target])
+
+    def amend_unapproved_plan(self, issue, events, comments, current):
+        """PM scope/implementation correction, never an implementation grant."""
+        labels = {item["name"] for item in issue["labels"]}
+        if (issue["state"] != "open" or (labels & (PLAN_LABELS | WORK_STAGES | REPAIRS))
+                not in ({"stage:awaiting-approval"}, {"stage:blocked"})
+                or any(entry["kind"] in {"approval", "assignment-intent"} for _, entry in events)
+                or any((person.get("login") or "").casefold().startswith("copilot")
+                       for person in issue["assignees"])):
+            return False
+        latest = next(((cid, entry["value"]) for cid, entry in reversed(events)
+                       if entry["kind"] == "plan"), None)
+        if latest is None:
+            return False
+        boundary, previous = latest
+        old = previous["plan"]
+        if (old["status"] != "READY_FOR_APPROVAL" or digest(old) != previous["hash"]
+                or not (set(PLAN_READY_FIELDS) | {"snapshot", "dependencies", "additional_verification"}) <= old.keys()
+                or {**old["snapshot"], "policy": current["policy"]} != current):
+            return False
+        for comment in reversed(comments):
+            user = comment.get("user") or {}
+            header, _, payload = (comment.get("body") or "").strip().partition("\n")
+            match = re.fullmatch(r"/echo amend-plan ([a-f0-9]{64})", header.strip())
+            if (not match or match[1] != previous["hash"] or comment["id"] <= boundary
+                    or user.get("type") != "User" or (user.get("login") or "").casefold() not in self.pm
+                    or not self.can_operate(user.get("login"))
+                    or comment.get("created_at") != comment.get("updated_at")):
+                continue
+            if self.linked_pulls(issue["number"]):
+                return False
+            try:
+                fenced = re.fullmatch(r"\s*```json\s*\n(.*?)\n```\s*", payload, re.S)
+                if fenced is None or len(payload.encode("utf-8")) > 24_000:
+                    raise Invalid("Plan amendment requires a bounded fenced JSON object")
+                delta = object_json(fenced[1])
+                require_fields(delta, ("summary", "scope", "implementation", "reason"), "Plan amendment")
+                reason = require_text(delta["reason"], "reason", 2000)
+                supplied = {key: old[key] for key in PLAN_READY_FIELDS}
+                supplied.update({key: delta[key] for key in ("summary", "scope", "implementation")})
+                supplied["incremental_checks"] = [{key: value for key, value in item.items() if key != "id"}
+                                                  for item in old["incremental_checks"]]
+                refs = issue_refs(issue)
+                tests, _ = self.retrieve("tester", refs)
+                verification = tests["verification"]
+                additional = sorted(req for req, item in verification["requirements"].items()
+                                    if req.startswith("RNF_") or item["additional_verification_needed"])
+                declared = dependencies(issue.get("body") or "")
+                if old["dependencies"] != declared or old["additional_verification"] != additional:
+                    raise Invalid("The existing plan obligations changed; replan instead")
+                frozen = plan(supplied, current, declared, sorted(verification["selected_cases"]), refs, response=True)
+                allowed = {path.stem for path in (ROOT / "docs/ground-truth/verification/tcs/test-cases").glob("TC_*.md")}
+                if not set(frozen["cases"]) <= allowed:
+                    raise Invalid("Amendment refers to a case outside the current baseline")
+                frozen["additional_verification"] = additional
+                frozen["incremental_checks"] = incremental_checks(frozen, supplied["incremental_checks"])
+                if frozen["incremental_checks"] != old["incremental_checks"]:
+                    raise Invalid("Amendment cannot change independent verification obligations")
+                manifest, _ = self.retrieve("planner", refs)
+                ids = sorted(set(refs + frozen["cases"]))
+                implementation, _ = self.retrieve("implementer", ids)
+                frozen["context"] = manifest["manifest_sha256"]
+                frozen["implementation_context"] = {"revision": implementation["baseline"]["git_commit"],
+                    "ids": ids, "manifest_sha256": implementation["manifest_sha256"]}
+                frozen["amended_from"] = previous["hash"]
+                frozen["amendment_reason"] = reason
+            except (Invalid, ContextError) as error:
+                print(f"Rejected unapproved plan amendment: {str(error)[:240]}", file=sys.stderr)
+                continue
+            live = self.api.get(f"issues/{issue['number']}")
+            if (live["state"] != "open" or self.plan_context(live) != current
+                    or {item["name"] for item in live["labels"]} != labels
+                    or live["assignees"] != issue["assignees"]
+                    or self.linked_pulls(issue["number"])):
+                raise Invalid("Issue changed while amending its unapproved plan")
+            key = digest(frozen)
+            self.record(issue["number"], "plan", {"hash": key, "plan": frozen, "request": comment["id"],
+                                                  "origin": "planning-amendment", "actor": user["login"]},
+                        f"### PM-amended planning status\n**READY_FOR_APPROVAL**\n\nPlan digest `{key}`\n\n"
+                        f"Supersedes `{previous['hash']}`; no implementation is authorized. "
+                        f"To authorize it, post `/echo approve {key}`.\n\n````json\n"
+                        f"{json.dumps(frozen, indent=2, ensure_ascii=True)}\n````")
+            self.api.labels(issue["number"], PLAN_LABELS | WORK_STAGES, ["stage:awaiting-approval"])
+            return True
+        return False
 
     def dependency_commit(self, number):
         # Never reuse an earlier closure after an Issue has been reopened.
@@ -1867,6 +1952,8 @@ class Controller:
             for pull in self.linked_pulls(number):
                 self.status(pull, "pending", "Awaiting an exact plan approval")
             self.planning(issue, current, events)
+            return
+        if self.amend_unapproved_plan(issue, events, comments, current):
             return
         approved, plans = self.approval(issue, events, comments, current)
         if self.refresh_plan(issue, events, comments, current, approved):

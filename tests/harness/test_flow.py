@@ -482,6 +482,119 @@ class ControllerFlowTests(unittest.TestCase):
         self.assertIn(older["hash"], doc["custom_instructions"])
         self.assertNotIn(control.digest(newer), doc["custom_instructions"])
 
+    def amend_request(self, previous, actor=PM, delta=None, updated=None):
+        payload = {"summary": "Corrected implementation scope", "scope": ["frontend/src/corrected.ts"],
+                   "implementation": ["Use the corrected path"], "reason": "Replace the overlapping path"}
+        if delta:
+            payload.update(delta)
+        return self.api.comment(7, actor, f"/echo amend-plan {previous['hash']}\n```json\n"
+                                + json.dumps(payload) + "\n```", updated=updated)
+
+    def test_pm_amendment_supersedes_old_plan_without_agent_or_dispatch(self):
+        previous = self.propose()
+        controller = self.controller()
+        controller.policy = "updated-policy"
+        self.amend_request(previous)
+        controller.reconcile(7)
+        events = controller.records(7, controller.comments(7))
+        amended = events[-1][1]["value"]
+        self.assertEqual(amended["origin"], "planning-amendment")
+        self.assertEqual(amended["plan"]["scope"], ["frontend/src/corrected.ts"])
+        self.assertEqual(amended["plan"]["amended_from"], previous["hash"])
+        self.assertEqual(amended["plan"]["snapshot"]["policy"], "updated-policy")
+        for field in ("references", "acceptance", "cases", "dependencies", "independent_scope",
+                      "incremental_checks", "additional_verification", "risk", "verification"):
+            self.assertEqual(amended["plan"][field], previous["plan"][field])
+        self.api.comment(7, PM, f"/echo approve {previous['hash']}")
+        controller.reconcile(7)
+        self.assertEqual(self.api.assignments, [])
+        self.assertEqual(self.invocations, ["planner"])
+        self.api.comment(7, PM, f"/echo approve {amended['hash']}")
+        controller.reconcile(7, defer_assignment=True)
+        self.assertEqual(self.api.assignments, [])
+        controller.dispatch(7)
+        self.assertEqual(len(self.api.assignments), 1)
+        self.assertIn(amended["hash"], self.api.assignments[0]["agent_assignment"]["custom_instructions"])
+
+    def test_amendment_rejects_non_pm_edited_protected_or_extra_fields(self):
+        previous = self.propose()
+        controller = self.controller()
+        for actor, delta, updated in ((TM, None, None), (PM, None, "edited"),
+                                      (PM, {"scope": ["tools/harness/control.py"]}, None),
+                                      (PM, {"acceptance": ["weakened"]}, None)):
+            self.amend_request(previous, actor, delta, updated)
+        controller.reconcile(7)
+        self.assertEqual(len(controller.records(7, controller.comments(7))), 1)
+        self.assertFalse(self.api.assignments)
+        self.assertEqual(self.invocations, ["planner"])
+
+    def test_amendment_rejects_changed_issue_body_and_existing_draft(self):
+        previous = self.propose()
+        controller = self.controller()
+        self.amend_request(previous)
+        body = self.api.issue["body"]
+        self.api.issue["body"] += "\nchanged"
+        controller.reconcile(7)
+        self.assertEqual(len(controller.records(7, controller.comments(7))), 1)
+        self.api.issue["body"] = body
+        self.api.add_pull()
+        controller.reconcile(7)
+        self.assertEqual(len(controller.records(7, controller.comments(7))), 1)
+        self.assertFalse(self.api.assignments)
+
+    def test_amendment_cannot_replace_approved_or_reserved_plan(self):
+        previous = self.propose()
+        controller = self.controller()
+        self.api.comment(7, PM, f"/echo approve {previous['hash']}")
+        controller.reconcile(7, defer_assignment=True)
+        self.amend_request(previous)
+        controller.reconcile(7, defer_assignment=True)
+        events = controller.records(7, controller.comments(7))
+        self.assertEqual([entry["kind"] for _, entry in events], ["plan", "approval"])
+        self.assertFalse(self.api.assignments)
+
+    def test_amendment_preserves_incremental_observation_scope(self):
+        previous = self.propose()
+        controller = self.controller()
+        # Synthetic signed ready plan with an additional uncovered requirement.
+        self.api.issue["body"] = "### Baseline references\nRF_GA_7 TC_2.3\n\n### Dependencies\nnone"
+        frozen = {**previous["plan"], "snapshot": controller.plan_context(self.api.issue),
+                  "references": ["RF_GA_7", "TC_2.3"], "additional_verification": ["RF_GA_7"]}
+        raw = {"requirement": "RF_GA_7", "criterion": 1, "scope": [APPLICATION], "test": TEST,
+               "observation": "Check the persisted result", "remaining": "Verify integrated behavior"}
+        frozen["incremental_checks"] = control.incremental_checks(frozen, [raw])
+        latest = {"hash": control.digest(frozen), "plan": frozen, "request": 2, "origin": "planning"}
+        controller.record(7, "plan", latest, "Ready plan with incremental observation")
+        retrieve = controller.retrieve
+        def material(role, refs):
+            manifest, content = retrieve(role, refs)
+            if role == "tester":
+                manifest["verification"]["requirements"] = {"RF_GA_7": {"additional_verification_needed": True}}
+            return manifest, content
+        with patch.object(controller, "retrieve", side_effect=material):
+            self.amend_request(latest)
+            controller.reconcile(7)
+            self.assertEqual(len(controller.records(7, controller.comments(7))), 2)
+            self.amend_request(latest, delta={"scope": [APPLICATION, "frontend/src/corrected.ts"]})
+            controller.reconcile(7)
+        records = controller.records(7, controller.comments(7))
+        self.assertEqual(len(records), 3)
+        self.assertEqual(records[-1][1]["value"]["plan"]["incremental_checks"], frozen["incremental_checks"])
+        self.assertEqual(self.invocations, ["planner"])
+        self.assertFalse(self.api.assignments)
+
+    def test_amendment_same_policy_invalidates_old_digest_and_is_idempotent(self):
+        previous = self.propose()
+        controller = self.controller()
+        self.amend_request(previous)
+        controller.reconcile(7)
+        controller.reconcile(7)
+        self.api.comment(7, PM, f"/echo approve {previous['hash']}")
+        controller.reconcile(7)
+        self.assertEqual(len(controller.records(7, controller.comments(7))), 2)
+        self.assertFalse(self.api.assignments)
+        self.assertEqual(self.invocations, ["planner"])
+
     def test_ledger_requires_signature_bot_identity_and_controller_provenance(self):
         controller = self.controller()
         genuine = controller.record(7, "fixture", {"id": 7}, "Fixture receipt")
