@@ -1,10 +1,17 @@
 package org.c20.echo.integrations;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.util.HexFormat;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.Semaphore;
 
 final class MockIdentityProvider implements IdentityProvider {
+  private static final String SIMULATED_SUBJECT = "simulated-subject";
+  private static final String SIMULATED_SUBJECT_DIGEST = subjectDigest(SIMULATED_SUBJECT);
   private final MockExternalServicesFactory.SimulationSettings settings;
   private final ScheduledExecutorService scheduler;
   private final Semaphore inFlight;
@@ -28,7 +35,7 @@ final class MockIdentityProvider implements IdentityProvider {
         () ->
             new AuthenticationResult(
                 true,
-                "simulated-subject",
+                SIMULATED_SUBJECT,
                 settings.identityRole(),
                 settings.identityAgeCategory(),
                 AuthenticationResult.syntheticBirthDate(settings.identityAgeCategory()),
@@ -48,5 +55,29 @@ final class MockIdentityProvider implements IdentityProvider {
         settings.parentalAuthorization(),
         () -> new ParentalAuthorizationResult(true),
         () -> new ParentalAuthorizationResult(false));
+  }
+
+  @Override
+  public CompletionStage<ParentalAuthorizationResult> verifyParentalAuthorization(
+      String subjectReference) {
+    // The access service passes the digest bound to its single-use pending challenge.
+    // Match only the configured synthetic minor; no real parental identity is verified.
+    if (!SIMULATED_SUBJECT_DIGEST.equals(subjectReference)
+        || settings.identityAuthentication() != MockExternalServicesFactory.Outcome.SUCCESS
+        || settings.identityAgeCategory() != AgeCategory.MINOR) {
+      return CompletableFuture.completedFuture(new ParentalAuthorizationResult(false));
+    }
+    return verifyParentalAuthorization();
+  }
+
+  private static String subjectDigest(String subject) {
+    try {
+      return HexFormat.of()
+          .formatHex(
+              MessageDigest.getInstance("SHA-256")
+                  .digest(subject.getBytes(StandardCharsets.UTF_8)));
+    } catch (NoSuchAlgorithmException exception) {
+      throw new IllegalStateException("Synthetic identity digest is unavailable", exception);
+    }
   }
 }

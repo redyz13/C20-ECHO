@@ -1,6 +1,7 @@
 package org.c20.echo.integrations;
 
 import java.time.LocalDate;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 
 public interface IdentityProvider {
@@ -8,9 +9,10 @@ public interface IdentityProvider {
 
   CompletionStage<ParentalAuthorizationResult> verifyParentalAuthorization();
 
+  // A provider that has not implemented subject-bound verification must not authorize it.
   default CompletionStage<ParentalAuthorizationResult> verifyParentalAuthorization(
       String subjectReference) {
-    return verifyParentalAuthorization();
+    return CompletableFuture.completedFuture(new ParentalAuthorizationResult(false));
   }
 
   enum Role {
