@@ -91,11 +91,50 @@ instructions for the exact run, attempt and review. Coverage additions still
 require their normal independent audit. A negative substantive verdict is not a
 pass; revise the proposal and replay it.
 
+## Human specialist review
+
+An authorized write/admin collaborator may post `/echo request-human-review
+<approved-plan-sha256>` (on one line) to route the specialist judgement to a
+human rather than retrying the AI. This can be posted after the plan is proposed
+and before its exact approval, including after a policy-only refresh. It does
+not itself approve the plan or candidate. The usual scope, authenticated green
+CI, prescribed and incremental verification, frozen oracles, independent test
+publication and applicable audit gates still apply.
+
+Wait for the signed `Human specialist review requested` comment, which binds
+the exact plan, HEAD, base, candidate tree, oracle and CI evidence. The linked
+workflow context artifact contains the review material and allowed citation
+paths. Inspect the code, relevant prior AI findings, specifications (including
+known issues), and all relevant supplementary evidence. An independent
+write/admin collaborator who did not author candidate changes posts:
+
+````text
+/echo human-review <review-key>
+```json
+{"verdict":"PASS","references":["<retrieved baseline path>"],"evidence":"Specific reasoning about the findings and remaining obligations.","independent":true}
+```
+````
+
+The controller checks GitHub-linked PR contributors and recorded human
+implementation/test recovery contributors. The reviewer must also disclose any
+unlinked or otherwise unattributed authorship and must not self-review. Use
+`CHANGES_REQUESTED` or `INCONCLUSIVE` if a material issue remains unresolved.
+A PASS must be motivated: it need not agree with an AI finding, but cannot
+claim unperformed system/platform verification or waive approved requirements.
+Product-level residual obligations remain open and are retained in the ledger.
+
+A decision is bound to the exact review key; changed plan, HEAD, base, tree,
+oracle or CI evidence requires a new decision. An equivalent transport-only CI
+rerun does not invalidate it. Post a fresh comment to change a decision; edited
+or deleted verdicts and revoked permissions cannot authorize success. The
+ordinary protected status publication and GitHub merge approvals remain in
+force. No extra agent or workflow is involved.
+
 ## Limits
 
 No fixed numeric ceiling is imposed on new authorized human test recovery
 requests. Existing comment/artifact limits, evidence retention, permissions,
 concurrency, dependency admission and approved scope still apply. There is no
-universal override of Planner, frozen oracle or Specialist Reviewer failures.
+universal override of Planner, frozen oracle or verification failures.
 Use existing plan approval and formal amendment mechanisms if scope or
 verification obligations must change. Do not reset or delete ledger history.

@@ -61,6 +61,7 @@ class MemoryGitHub:
         self.permissions = {PM: "admin", TM: "write", "reader": "read"}
         self.comments = {7: [], 8: []}
         self.sessions = []
+        self.pr_commits = []
         self.trees = {HEAD: {APPLICATION: "export const example = 1;\n"}, BASE: {}}
         self.parents = {}
         self.main_sha = BASE
@@ -210,6 +211,8 @@ class MemoryGitHub:
             return [{"id": 1, "event": "labeled", "label": {"name": "stage:planning"}, "actor": {"login": TM, "type": "User"}}]
         if endpoint.endswith("/events"):
             return deepcopy(self.issue_events.get(int(endpoint.split("/")[1]), []))
+        if endpoint == "pulls/8/commits":
+            return deepcopy(self.pr_commits)
         if endpoint == "pulls/8/files":
             before, after = self.trees[BASE], self.trees[self.pull["head"]["sha"]]
             return [{"filename": path, "status": "removed" if path not in after else "modified" if path in before else "added"}
@@ -2583,6 +2586,144 @@ class ControllerFlowTests(unittest.TestCase):
                 self.assertEqual(audits[1][1]["previous_audit"]["proposal_sha256"], archived)
                 self.assertEqual(audits[1][1]["observed_replay"],
                                  control.replay_observation(task["current_replay"]))
+
+    def human_ready(self, controller, approved):
+        self.api.comment(7, PM, f"/echo request-human-review {approved['hash']}")
+        controller.reconcile(7)
+        return next(entry["value"] for _, entry in reversed(controller.records(7, controller.comments(7)))
+                    if entry["kind"] == "human-review-ready")
+
+    def human_reply(self, packet, verdict="PASS", login=TM, **kwargs):
+        reply = {"verdict": verdict, "references": [SPEC], "evidence": "Reviewed implementation and evidence; residual obligations remain open.",
+                 "independent": True}
+        return self.api.comment(7, login, f"/echo human-review {packet['key']}\n```json\n{json.dumps(reply)}\n```", **kwargs)
+
+    def test_human_specialist_review_overrides_negative_judgement_without_agent_retry(self):
+        approved = self.seeded_tests()
+        self.api.add_ci({"acceptance": case("pass")})
+        self.review("INCONCLUSIVE")
+        controller = self.controller()
+        controller.reconcile(7)
+        packet = self.human_ready(controller, approved)
+        self.assertEqual(len(packet["ai_review_comments"]), 1)
+        self.assertEqual(self.api.ready_calls, 0)
+        self.human_reply(packet, "CHANGES_REQUESTED")
+        controller.reconcile(7)
+        self.assertEqual(self.api.ready_calls, 0)
+        self.assertEqual(self.api.statuses[self.api.pull["head"]["sha"]][0]["state"], "failure")
+        verdict = self.human_reply(packet)
+        controller.reconcile(7)
+        controller.reconcile(7)
+        self.assertEqual(self.api.ready_calls, 1)
+        self.assertEqual(self.invocations.count("reviewer"), 1)
+        self.assertEqual(self.api.statuses[self.api.pull["head"]["sha"]][0]["state"], "success")
+        decisions = [entry["value"] for _, entry in controller.records(7, controller.comments(7))
+                     if entry["kind"] == "human-specialist-review"]
+        self.assertEqual([item["verdict"] for item in decisions], ["CHANGES_REQUESTED", "PASS"])
+        self.assertEqual(decisions[-1]["comment"], verdict["id"])
+        self.assertEqual(decisions[-1]["product_requirements_open"], packet["product_requirements_open"])
+
+    def test_human_specialist_review_requires_independent_authorized_unedited_verdict(self):
+        approved = self.seeded_tests()
+        self.api.add_ci({"acceptance": case("pass")})
+        controller = self.controller()
+        packet = self.human_ready(controller, approved)
+        self.human_reply(packet, login="reader")
+        self.human_reply(packet, updated="edited")
+        controller.reconcile(7)
+        self.assertEqual(self.api.ready_calls, 0)
+        self.api.pr_commits = [{"author": {"login": TM}}]
+        self.human_reply(packet)
+        with self.assertRaisesRegex(control.Invalid, "independent of the PR contributors"):
+            controller.reconcile(7)
+        self.assertEqual(self.api.ready_calls, 0)
+        self.api.pr_commits = []
+        self.human_reply(packet)
+        controller.reconcile(7)
+        self.assertEqual(self.api.ready_calls, 1)
+        self.api.permissions[TM] = "read"
+        controller.reconcile(7)
+        self.assertEqual(self.api.statuses[self.api.pull["head"]["sha"]][0]["state"], "pending")
+        self.assertNotIn("reviewer", self.invocations)
+
+    def test_human_specialist_review_is_invalidated_by_changed_evidence_not_transport(self):
+        approved = self.seeded_tests()
+        cases = {"acceptance": case("pass")}
+        self.api.add_ci(cases)
+        controller = self.controller()
+        packet = self.human_ready(controller, approved)
+        self.human_reply(packet)
+        controller.reconcile(7)
+        self.api.regenerate_candidate()
+        self.api.add_ci(cases)
+        controller.reconcile(7)
+        self.assertEqual(self.api.statuses[self.api.pull["head"]["sha"]][0]["state"], "success")
+        self.api.add_ci({**cases, "another": case("pass", APPLICATION, ())})
+        controller.reconcile(7)
+        self.assertEqual(self.api.statuses[self.api.pull["head"]["sha"]][0]["state"], "pending")
+        fresh = next(entry["value"] for _, entry in reversed(controller.records(7, controller.comments(7)))
+                     if entry["kind"] == "human-review-ready")
+        self.assertNotEqual(fresh["key"], packet["key"])
+        self.assertNotIn("reviewer", self.invocations)
+
+    def test_human_specialist_review_survives_policy_only_refresh_without_agent_retry(self):
+        approved = self.seeded_tests()
+        cases = {"acceptance": case("pass")}
+        self.api.add_ci(cases)
+        controller = self.controller()
+        self.review("INCONCLUSIVE")
+        controller.reconcile(7)
+        controller.policy = "human-specialist-review-policy"
+        head = self.api.pull["head"]["sha"]
+        self.api.comment(7, PM, f"/echo refresh-plan {approved['hash']} {head}")
+        controller.reconcile(7)
+        events = controller.records(7, controller.comments(7))
+        refreshed = [entry["value"] for _, entry in events if entry["kind"] == "plan"][-1]
+        self.api.comment(7, PM, f"/echo request-human-review {refreshed['hash']}")
+        self.api.comment(7, PM, f"/echo approve {refreshed['hash']}")
+        self.api.set_base("6" * 40)
+        self.api.add_ci(cases)
+        controller.reconcile(7)
+        events = controller.records(7, controller.comments(7))
+        packet = next(entry["value"] for _, entry in events if entry["kind"] == "human-review-ready")
+        self.assertEqual(len(packet["ai_review_comments"]), 1)
+        self.assertEqual(packet["plan"], refreshed["hash"])
+        oracles = [entry["value"]["oracle"] for _, entry in events if entry["kind"] == "test-oracles"]
+        self.assertEqual(oracles[0]["oracles"], oracles[-1]["oracles"])
+        self.assertEqual(len(self.api.pushes), 1)
+        self.human_reply(packet)
+        controller.reconcile(7)
+        self.assertEqual(self.api.ready_calls, 1)
+        self.assertEqual(self.invocations.count("reviewer"), 1)
+        self.assertEqual(self.invocations.count("test-oracles"), 1)
+
+    def test_human_specialist_review_cannot_authorize_red_ci_or_deleted_verdict(self):
+        approved = self.seeded_tests()
+        cases = {"acceptance": case("pass")}
+        self.api.add_ci(cases)
+        controller = self.controller()
+        packet = self.human_ready(controller, approved)
+        verdict = self.human_reply(packet)
+        controller.reconcile(7)
+        self.assertEqual(self.api.ready_calls, 1)
+        self.api.comments[7] = [item for item in self.api.comments[7] if item["id"] != verdict["id"]]
+        controller.reconcile(7)
+        self.assertEqual(self.api.statuses[self.api.pull["head"]["sha"]][0]["state"], "pending")
+        self.api.add_ci(cases, green=False, evidence={"checks": {**dict.fromkeys(control.QUALITY, 0), "browser": 2},
+                                                     "check_failures": {"browser": "INFRASTRUCTURE"}})
+        controller.reconcile(7)
+        self.assertEqual(self.api.statuses[self.api.pull["head"]["sha"]][0]["state"], "failure")
+        self.assertNotIn("reviewer", self.invocations)
+
+    def test_human_specialist_review_does_not_bypass_missing_coverage(self):
+        approved = self.seeded_tests()
+        self.api.comment(7, PM, f"/echo request-human-review {approved['hash']}")
+        self.api.add_ci({"implementation-case": case("pass", APPLICATION, ())})
+        controller = self.controller()
+        with self.assertRaisesRegex(control.Invalid, "Missing passing test IDs"):
+            controller.reconcile(7)
+        self.assertFalse(any(entry["kind"] == "human-review-ready" for _, entry in controller.records(7, controller.comments(7))))
+        self.assertEqual(self.api.ready_calls, 0)
 
     def test_reviewer_corrects_oversized_evidence_and_preserves_a_negative_verdict(self):
         from model import TEXT_LIMIT
