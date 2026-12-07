@@ -5,10 +5,16 @@ import {
   getCsrfToken,
   isNativeSession,
   readPendingBinding,
+  readSessionCredential,
   savePendingBinding,
+  saveSapSessionCredential,
   saveSessionCredential,
   setCsrfToken,
 } from '../auth/session';
+import {
+  readSapInstallationCredential,
+  saveSapInstallationCredential,
+} from '../auth/sapInstallation';
 import { createClient } from '../generated/client';
 
 export { getHealth } from '../generated/sdk.gen';
@@ -51,12 +57,30 @@ async function authenticatedFetch(
   const request = input instanceof Request ? input : new Request(input, init);
   const headers = new Headers(request.headers);
   const native = isNativeSession();
-  if (native) headers.set('X-Echo-Native', 'true');
+  const url = new URL(request.url);
+  if (native) {
+    headers.set('X-Echo-Native', 'true');
+    if (
+      url.pathname !== '/api/v1/sap/admissions' &&
+      url.pathname !== '/api/v1/access/ordinary' &&
+      url.pathname !== '/api/v1/access/parental-authorization'
+    ) {
+      const sessionCredential = await readSessionCredential();
+      if (sessionCredential) {
+        headers.set('Authorization', 'Bearer ' + sessionCredential);
+      }
+    }
+    if (url.pathname === '/api/v1/sap/admissions') {
+      const installationCredential = await readSapInstallationCredential();
+      if (installationCredential) {
+        headers.set('X-Echo-SAP-Installation', installationCredential);
+      }
+    }
+  }
   if (!['GET', 'HEAD', 'OPTIONS'].includes(request.method.toUpperCase())) {
     const csrf = getCsrfToken();
     if (csrf) headers.set('X-Echo-CSRF', csrf);
   }
-  const url = new URL(request.url);
   if (native && url.pathname === '/api/v1/access/parental-authorization') {
     const pending = await readPendingBinding();
     if (pending) headers.set('X-Echo-Pending', pending);
@@ -70,8 +94,19 @@ async function authenticatedFetch(
   if (responseCsrf) setCsrfToken(responseCsrf);
   const sessionCredential = response.headers.get('X-Echo-Native-Session');
   if (native && sessionCredential !== null) {
-    if (sessionCredential) await saveSessionCredential(sessionCredential);
-    else await clearSessionCredential();
+    if (sessionCredential && url.pathname === '/api/v1/sap/admissions') {
+      await saveSapSessionCredential(sessionCredential);
+    } else if (sessionCredential) {
+      await saveSessionCredential(sessionCredential);
+    } else {
+      await clearSessionCredential();
+    }
+  }
+  const sapInstallationCredential = response.headers.get(
+    'X-Echo-Native-Installation',
+  );
+  if (native && sapInstallationCredential) {
+    await saveSapInstallationCredential(sapInstallationCredential);
   }
   if (
     native &&

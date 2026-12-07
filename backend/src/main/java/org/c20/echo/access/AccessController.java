@@ -35,12 +35,15 @@ public class AccessController {
   private static final String CSRF_HEADER = "X-Echo-CSRF";
 
   private final AccessService service;
+  private final SapAccessService sapService;
   private final String configuredCookieName;
 
   public AccessController(
       AccessService service,
+      SapAccessService sapService,
       @Value("${server.servlet.session.cookie.name:}") String configuredCookieName) {
     this.service = service;
+    this.sapService = sapService;
     this.configuredCookieName = configuredCookieName;
   }
 
@@ -80,15 +83,25 @@ public class AccessController {
   @GetMapping("/session")
   public AccessService.AccessSession getAccessSession(HttpServletResponse response) {
     SecurityConfiguration.SessionPrincipal principal = SecurityConfiguration.currentSession();
-    response.setHeader(CSRF_HEADER, service.csrfToken(principal.sessionId()));
+    response.setHeader(
+        CSRF_HEADER,
+        "SAP_GUEST".equals(principal.mode())
+            ? sapService.csrfToken(principal.sessionId())
+            : service.csrfToken(principal.sessionId()));
     response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
-    return service.session(principal.sessionId());
+    return "SAP_GUEST".equals(principal.mode())
+        ? sapService.session(principal.sessionId())
+        : service.session(principal.sessionId());
   }
 
   @DeleteMapping("/session")
   public ResponseEntity<Void> logout(HttpServletRequest request, HttpServletResponse response) {
     SecurityConfiguration.SessionPrincipal principal = SecurityConfiguration.currentSession();
-    service.logout(principal.sessionId(), principal.accountId());
+    if ("SAP_GUEST".equals(principal.mode())) {
+      sapService.logout(principal.sessionId());
+    } else {
+      service.logout(principal.sessionId(), principal.accountId());
+    }
     clearCookie(response, sessionCookieName());
     clearCookie(response, pendingCookieName());
     if (nativeClient(request)) {

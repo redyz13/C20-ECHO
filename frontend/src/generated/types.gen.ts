@@ -633,6 +633,16 @@ export type GetAccessSessionResponse = GetAccessSessionResponses[keyof GetAccess
 
 export type AdmitGuestData = {
     body: GuestAdmissionRequest;
+    headers: {
+        /**
+         * A fresh UUID for this installation-scoped admission attempt.
+         */
+        'Idempotency-Key': string;
+        /**
+         * Native clients send the server-issued credential from secure storage; web clients use the HttpOnly cookie.
+         */
+        'X-Echo-SAP-Installation'?: string;
+    };
     path?: never;
     query?: never;
     url: '/api/v1/sap/admissions';

@@ -236,6 +236,30 @@ paths:
         proof of physical device identity.
       security: []
       x-echo-actor: public applicant
+      parameters:
+        - in: header
+          name: Idempotency-Key
+          required: true
+          description: A fresh UUID for this installation-scoped admission attempt.
+          schema:
+            type: string
+            format: uuid
+        - in: header
+          name: X-Echo-SAP-Installation
+          required: false
+          description: Native clients send the server-issued credential from secure storage; web clients use the HttpOnly cookie.
+          schema:
+            type: string
+            minLength: 43
+            maxLength: 43
+        - in: cookie
+          name: echo-sap-installation
+          required: false
+          description: Server-issued persistent web installation credential; never exposed to page script.
+          schema:
+            type: string
+            minLength: 43
+            maxLength: 43
       requestBody:
         required: true
         content:
@@ -245,6 +269,23 @@ paths:
       responses:
         '201':
           description: Guest admission completed and usage recorded.
+          headers:
+            Set-Cookie:
+              description: HttpOnly persistent installation and guest-session cookies for web clients.
+              schema:
+                type: string
+            X-Echo-Native-Installation:
+              description: Server-issued installation credential for native secure storage.
+              schema:
+                type: string
+            X-Echo-Native-Session:
+              description: Opaque guest-session credential for native secure storage.
+              schema:
+                type: string
+            X-Echo-CSRF:
+              description: CSRF token for the new guest session.
+              schema:
+                type: string
           content:
             application/json:
               schema:

@@ -13,6 +13,8 @@ import java.util.UUID;
 import org.c20.echo.access.AccessService;
 import org.c20.echo.access.AuthenticatedSession;
 import org.c20.echo.access.AuthenticatedSessionRepository;
+import org.c20.echo.access.SapGuestSession;
+import org.c20.echo.access.SapGuestSessionRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -21,6 +23,8 @@ import org.springframework.http.MediaType;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.authorization.AuthorizationDecision;
+import org.springframework.security.authorization.AuthorizationManager;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -28,6 +32,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.access.intercept.RequestAuthorizationContext;
 import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
@@ -79,6 +84,7 @@ public class SecurityConfiguration {
       HttpSecurity http,
       ClientOrigins origins,
       AuthenticatedSessionRepository sessions,
+      SapGuestSessionRepository sapSessions,
       Clock clock,
       @Value("${server.servlet.session.cookie.name:}") String configuredCookieName)
       throws Exception {
@@ -108,8 +114,12 @@ public class SecurityConfiguration {
             "Content-Type",
             CSRF_HEADER,
             "X-Echo-Native",
-            "X-Echo-Pending"));
-    apiCors.setExposedHeaders(List.of(CSRF_HEADER, "X-Echo-Native-Session", "X-Echo-Pending"));
+            "X-Echo-Pending",
+            "X-Echo-SAP-Installation",
+            "Idempotency-Key"));
+    apiCors.setExposedHeaders(
+        List.of(
+            CSRF_HEADER, "X-Echo-Native-Session", "X-Echo-Native-Installation", "X-Echo-Pending"));
     apiCors.setAllowCredentials(true);
     source.registerCorsConfiguration("/api/v1/**", apiCors);
 
@@ -122,7 +132,7 @@ public class SecurityConfiguration {
         .sessionManagement(
             sessionsConfig -> sessionsConfig.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
         .addFilterBefore(
-            new AccessSessionFilter(sessions, clock, origins, cookieName),
+            new AccessSessionFilter(sessions, sapSessions, clock, origins, cookieName),
             AnonymousAuthenticationFilter.class)
         .authorizeHttpRequests(
             requests ->
@@ -135,34 +145,36 @@ public class SecurityConfiguration {
                     .permitAll()
                     .requestMatchers(HttpMethod.POST, "/api/v1/access/parental-authorization")
                     .permitAll()
+                    .requestMatchers(HttpMethod.POST, "/api/v1/sap/abuse-reports")
+                    .hasRole("HELPER")
                     .requestMatchers(HttpMethod.POST, "/api/v1/sap/admissions")
                     .permitAll()
                     .requestMatchers("/api/v1/access/session")
                     .hasAnyRole("CALLER", "HELPER", "SUPERVISOR")
                     .requestMatchers("/api/v1/profiles/**")
-                    .hasAnyRole("CALLER", "HELPER", "SUPERVISOR")
+                    .access(registeredActor())
                     .requestMatchers("/api/v1/listening/**")
-                    .hasRole("CALLER")
+                    .access(registeredActor("ROLE_CALLER"))
                     .requestMatchers("/api/v1/helpers/me/**")
-                    .hasRole("HELPER")
+                    .access(registeredActor("ROLE_HELPER"))
                     .requestMatchers("/api/v1/helpers/**")
-                    .hasRole("SUPERVISOR")
+                    .access(registeredActor("ROLE_SUPERVISOR"))
                     .requestMatchers("/api/v1/matching/**")
-                    .hasRole("HELPER")
+                    .access(registeredActor("ROLE_HELPER"))
                     .requestMatchers("/api/v1/supervisor/**")
-                    .hasRole("SUPERVISOR")
+                    .access(registeredActor("ROLE_SUPERVISOR"))
                     .requestMatchers("/api/v1/escalations/assignments/me")
-                    .hasRole("SUPERVISOR")
+                    .access(registeredActor("ROLE_SUPERVISOR"))
                     .requestMatchers("/api/v1/escalations/**")
-                    .hasAnyRole("HELPER", "SUPERVISOR")
+                    .access(registeredActor("ROLE_HELPER", "ROLE_SUPERVISOR"))
                     .requestMatchers("/api/v1/fallback-reports/**")
-                    .hasAnyRole("HELPER", "SUPERVISOR")
+                    .access(registeredActor("ROLE_HELPER", "ROLE_SUPERVISOR"))
                     .requestMatchers("/api/v1/sessions/**")
-                    .hasAnyRole("CALLER", "HELPER")
+                    .access(registeredActor("ROLE_CALLER", "ROLE_HELPER"))
                     .requestMatchers("/api/v1/notifications/**")
-                    .hasAnyRole("CALLER", "HELPER", "SUPERVISOR")
+                    .access(registeredActor())
                     .requestMatchers("/api/v1/**")
-                    .authenticated()
+                    .access(registeredActor())
                     .anyRequest()
                     .denyAll())
         .exceptionHandling(
@@ -209,22 +221,45 @@ public class SecurityConfiguration {
       implements Principal {
     @Override
     public String getName() {
-      return accountId.toString();
+      return accountId == null ? sessionId.toString() : accountId.toString();
     }
+  }
+
+  private static AuthorizationManager<RequestAuthorizationContext> registeredActor(
+      String... allowedRoles) {
+    return (authentication, context) -> {
+      Authentication actor = authentication.get();
+      if (actor == null || !(actor.getPrincipal() instanceof SessionPrincipal principal)) {
+        return new AuthorizationDecision(false);
+      }
+      List<String> roles =
+          allowedRoles.length == 0
+              ? List.of("ROLE_CALLER", "ROLE_HELPER", "ROLE_SUPERVISOR")
+              : List.of(allowedRoles);
+      boolean registered =
+          principal.accountId() != null
+              && "ORDINARY".equals(principal.mode())
+              && actor.getAuthorities().stream()
+                  .anyMatch(authority -> roles.contains(authority.getAuthority()));
+      return new AuthorizationDecision(registered);
+    };
   }
 
   private static final class AccessSessionFilter extends OncePerRequestFilter {
     private final AuthenticatedSessionRepository sessions;
+    private final SapGuestSessionRepository sapSessions;
     private final Clock clock;
     private final ClientOrigins origins;
     private final String cookieName;
 
     private AccessSessionFilter(
         AuthenticatedSessionRepository sessions,
+        SapGuestSessionRepository sapSessions,
         Clock clock,
         ClientOrigins origins,
         String cookieName) {
       this.sessions = sessions;
+      this.sapSessions = sapSessions;
       this.clock = clock;
       this.origins = origins;
       this.cookieName = cookieName;
@@ -256,23 +291,35 @@ public class SecurityConfiguration {
               .findByTokenDigestAndRevokedAtIsNullAndExpiresAtAfter(
                   AccessService.digest(token), clock.instant())
               .orElse(null);
-      if (session == null) {
+      SapGuestSession sapSession =
+          session == null
+              ? sapSessions
+                  .findByTokenDigestAndRevokedAtIsNullAndExpiresAtAfter(
+                      AccessService.digest(token), clock.instant())
+                  .orElse(null)
+              : null;
+      if (session == null && sapSession == null) {
         chain.doFilter(request, response);
         return;
       }
+      String sessionCsrfToken =
+          session == null ? sapSession.getCsrfToken() : session.getCsrfToken();
       if (unsafe && !isPublicAccessRequest(request)) {
         String csrfToken = request.getHeader(CSRF_HEADER);
-        if (csrfToken == null || !MessageDigestSupport.equal(session.getCsrfToken(), csrfToken)) {
+        if (csrfToken == null || !MessageDigestSupport.equal(sessionCsrfToken, csrfToken)) {
           writeError(response, HttpServletResponse.SC_FORBIDDEN, "ORIGIN_OR_CSRF_REJECTED");
           return;
         }
       }
       SessionPrincipal principal =
-          new SessionPrincipal(
-              session.getAccountId(), session.getId(), session.getRole(), session.getMode());
+          session == null
+              ? new SessionPrincipal(null, sapSession.getId(), "CALLER", "SAP_GUEST")
+              : new SessionPrincipal(
+                  session.getAccountId(), session.getId(), session.getRole(), session.getMode());
+      String role = session == null ? "CALLER" : session.getRole();
       UsernamePasswordAuthenticationToken authentication =
           new UsernamePasswordAuthenticationToken(
-              principal, null, List.of(new SimpleGrantedAuthority("ROLE_" + session.getRole())));
+              principal, null, List.of(new SimpleGrantedAuthority("ROLE_" + role)));
       SecurityContextHolder.getContext().setAuthentication(authentication);
       chain.doFilter(request, response);
     }
