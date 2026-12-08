@@ -1,10 +1,12 @@
+import { useLocalSearchParams } from 'expo-router';
 import { SessionLayout } from '../../../components/layouts/SessionLayout';
-import { RouteShell } from '../../../components/navigation/RouteShell';
+import { SessionMetadataView } from '../../../components/listening/SessionMetadataView';
 
 export default function HelperSession() {
+  const { sessionId } = useLocalSearchParams<{ sessionId?: string }>();
   return (
     <SessionLayout>
-      <RouteShell title="Sessione attiva" />
+      <SessionMetadataView sessionId={sessionId} role="helper" />
     </SessionLayout>
   );
 }

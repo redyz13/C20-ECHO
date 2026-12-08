@@ -53,4 +53,12 @@ public class NotificationService {
     }
     repository.withdraw(notificationId, SecurityConfiguration.requireActor(), clock.instant());
   }
+
+  @Transactional
+  public void withdrawEvent(String recipientId, UUID eventKey) {
+    if (recipientId == null || recipientId.isBlank() || eventKey == null) {
+      throw new IllegalArgumentException("Notification event is invalid");
+    }
+    repository.withdrawEvent(recipientId, eventKey, clock.instant());
+  }
 }

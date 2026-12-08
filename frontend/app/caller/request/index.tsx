@@ -1,5 +1,5 @@
-import { RouteShell } from '../../../components/navigation/RouteShell';
+import { ListeningRequestFlow } from '../../../components/listening/ListeningRequestFlow';
 
 export default function CallerRequest() {
-  return <RouteShell title="Richiesta di ascolto" />;
+  return <ListeningRequestFlow mode="caller" />;
 }

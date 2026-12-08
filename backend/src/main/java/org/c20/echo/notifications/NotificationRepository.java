@@ -44,4 +44,18 @@ public interface NotificationRepository extends JpaRepository<NotificationEntity
       @Param("id") UUID id,
       @Param("recipientId") String recipientId,
       @Param("withdrawnAt") Instant withdrawnAt);
+
+  @Modifying
+  @Query(
+      """
+      UPDATE NotificationEntity notification
+      SET notification.withdrawnAt = :withdrawnAt
+      WHERE notification.recipientId = :recipientId
+        AND notification.eventKey = :eventKey
+        AND notification.withdrawnAt IS NULL
+      """)
+  int withdrawEvent(
+      @Param("recipientId") String recipientId,
+      @Param("eventKey") UUID eventKey,
+      @Param("withdrawnAt") Instant withdrawnAt);
 }
