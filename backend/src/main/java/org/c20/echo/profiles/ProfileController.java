@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
@@ -36,6 +37,7 @@ public class ProfileController {
   @DeleteMapping
   public ResponseEntity<DeletionAcknowledgement> deleteOwn(
       HttpServletRequest request, HttpServletResponse response) {
+    rejectOwnerSelection(request);
     deletionService.deleteOwn();
     if (!configuredCookieName.isBlank() && !configuredCookieName.matches("[A-Za-z0-9_-]{1,64}")) {
       throw new IllegalStateException("Configured session cookie name is invalid");
@@ -58,18 +60,26 @@ public class ProfileController {
   }
 
   @GetMapping
-  public ResponseEntity<ProfileService.Profile> readOwn() {
+  public ResponseEntity<ProfileService.Profile> readOwn(HttpServletRequest request) {
+    rejectOwnerSelection(request);
     return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(service.readOwn());
   }
 
   @PatchMapping
   public ResponseEntity<ProfileService.Profile> updateOwn(
-      @Valid @RequestBody ProfileUpdateRequest request) {
+      HttpServletRequest servletRequest, @Valid @RequestBody ProfileUpdateRequest request) {
+    rejectOwnerSelection(servletRequest);
     return ResponseEntity.ok()
         .cacheControl(CacheControl.noStore())
         .body(
             service.updateOwn(
                 new ProfileService.ProfileUpdate(request.displayNickname(), request.locale())));
+  }
+
+  private static void rejectOwnerSelection(HttpServletRequest request) {
+    if (request.getParameterMap().containsKey("accountId")) {
+      throw new AccessDeniedException("Profile owner selection is not allowed");
+    }
   }
 
   public record ProfileUpdateRequest(
