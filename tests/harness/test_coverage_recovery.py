@@ -216,21 +216,21 @@ class CoverageRecoveryTests(unittest.TestCase):
         self.assertFalse(self.proposal.exists())
         self.assertEqual(len(self.api.pushes), 1)
 
-    def test_coverage_accepts_exactly_400_additive_lines(self):
+    def test_coverage_accepts_exactly_800_additive_lines(self):
         self.seed_missing()
-        body = PRIOR + ADDED + "// independent coverage padding\n" * 399
-        self.assertEqual(coverage_additions(PRIOR, body), 400)
+        body = PRIOR + ADDED + "// independent coverage padding\n" * 799
+        self.assertEqual(coverage_additions(PRIOR, body), 800)
         self.fixture.responses["tester"] = {"files": {flow.TEST: body}}
         proposal = self.start_replay()
         self.assertEqual(proposal["files"], {flow.TEST: body})
         self.assertEqual(len(self.api.pushes), 1)
 
-    def test_coverage_rejects_401_additive_lines(self):
+    def test_coverage_rejects_801_additive_lines(self):
         self.seed_missing()
-        body = PRIOR + ADDED + "// independent coverage padding\n" * 400
-        self.assertEqual(coverage_additions(PRIOR, body), 401)
+        body = PRIOR + ADDED + "// independent coverage padding\n" * 800
+        self.assertEqual(coverage_additions(PRIOR, body), 801)
         self.fixture.responses["tester"] = {"files": {flow.TEST: body}}
-        with self.assertRaisesRegex(Invalid, "Coverage additions exceed 400 lines"):
+        with self.assertRaisesRegex(Invalid, "Coverage additions exceed 800 lines"):
             self.controller.reconcile(7, preview=self.proposal)
         self.assertFalse(self.proposal.exists())
         self.assertEqual(len(self.api.pushes), 1)
@@ -313,9 +313,9 @@ class CoverageRecoveryTests(unittest.TestCase):
 
 class CoveragePolicyTests(unittest.TestCase):
     def test_coverage_and_repair_budgets_are_distinct(self):
-        self.assertEqual(COVERAGE_ADDITION_LIMIT, 400)
+        self.assertEqual(COVERAGE_ADDITION_LIMIT, 800)
         self.assertEqual(TEST_DIFF_LIMIT, 300)
-        self.assertIn("Add at most 400 lines", response_contract("tester", {"mode": "coverage"})["mode_requirements"])
+        self.assertIn("Add at most 800 lines", response_contract("tester", {"mode": "coverage"})["mode_requirements"])
         self.assertIn("at most 300 added or removed lines", response_contract("tester", {"mode": "repair"})["mode_requirements"])
 
     def test_additive_java_members_can_precede_the_final_brace(self):
