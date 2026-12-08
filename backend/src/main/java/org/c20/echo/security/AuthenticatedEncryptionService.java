@@ -54,6 +54,20 @@ public final class AuthenticatedEncryptionService {
 
   public byte[] decryptForHandover(EncryptedValue envelope, String recordId, Purpose purpose) {
     SecurityConfiguration.requireAnyAuthority("ROLE_HELPER", "ROLE_SUPERVISOR");
+    return decrypt(envelope, recordId, purpose);
+  }
+
+  public byte[] decryptForOwner(
+      EncryptedValue envelope, String ownerId, String recordId, Purpose purpose) {
+    SecurityConfiguration.SessionPrincipal principal = SecurityConfiguration.currentSession();
+    if (principal.accountId() == null || !principal.accountId().toString().equals(ownerId)) {
+      throw new org.springframework.security.access.AccessDeniedException(
+          "Only the profile owner may read certified identity data");
+    }
+    return decrypt(envelope, recordId, purpose);
+  }
+
+  private byte[] decrypt(EncryptedValue envelope, String recordId, Purpose purpose) {
     validateContext(recordId, purpose);
     if (envelope == null
         || !FORMAT_VERSION.equals(envelope.formatVersion())

@@ -28,6 +28,10 @@ export type OrdinaryAccessRequest = {
     consentAccepted: true;
     consentVersion: string;
     authenticationMethod: 'SPID' | 'CIE';
+    /**
+     * Partner organization code required when the verified identity is a Helper or Supervisor.
+     */
+    entityCode?: string;
 };
 
 export type ParentalAuthorizationRequest = {

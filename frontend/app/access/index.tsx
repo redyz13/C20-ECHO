@@ -8,6 +8,7 @@ import {
   Portal,
   RadioButton,
   Text,
+  TextInput,
 } from 'react-native-paper';
 import { InformationNotice } from '../../components/access/InformationNotice';
 import { AppButton } from '../../components/ui/AppButton';
@@ -71,6 +72,7 @@ export default function AccessInformation() {
   const [declaredAgeCategory, setDeclaredAgeCategory] =
     useState<DeclaredAgeCategory | null>(null);
   const [consentAccepted, setConsentAccepted] = useState(false);
+  const [entityCode, setEntityCode] = useState('');
   const [parentInvolvementProblematic, setParentInvolvementProblematic] =
     useState(false);
   const [noticeVersion, setNoticeVersion] = useState<string>();
@@ -186,6 +188,7 @@ export default function AccessInformation() {
         consentAccepted: true,
         consentVersion: noticeVersion,
         authenticationMethod,
+        ...(entityCode.trim() ? { entityCode: entityCode.trim() } : {}),
       };
       const { data } = await startOrdinaryAccess({
         client,
@@ -325,6 +328,18 @@ export default function AccessInformation() {
           status={consentAccepted ? 'checked' : 'unchecked'}
           onPress={() => setConsentAccepted((accepted) => !accepted)}
         />
+        <TextInput
+          label="Codice ente per Helper o Supervisor (se applicabile)"
+          value={entityCode}
+          onChangeText={setEntityCode}
+          autoCapitalize="characters"
+          maxLength={40}
+          accessibilityLabel="Codice ente partner"
+        />
+        <Text variant="bodySmall" style={styles.copy}>
+          Nella simulazione usa ECHO-PARTNER. L’accesso Helper o Supervisor
+          richiede comunque una verifica positiva.
+        </Text>
         {declaredAgeCategory === 'MINOR' ? (
           <Checkbox.Item
             label="Coinvolgere un genitore o tutore non è possibile o potrebbe mettermi a disagio."

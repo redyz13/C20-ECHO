@@ -54,7 +54,12 @@ public class VerifiedIdentityService {
                   verifiedCategory,
                   result.dateOfBirth(),
                   result.givenName(),
-                  result.familyName());
+                  result.familyName(),
+                  result.role() == IdentityProvider.Role.HELPER
+                          && result.phoneNumber() != null
+                          && result.phoneNumber().matches("[0-9+]{1,20}")
+                      ? result.phoneNumber()
+                      : null);
             });
   }
 
@@ -69,6 +74,11 @@ public class VerifiedIdentityService {
   }
 
   public CompletionStage<Boolean> verifyQualification(IdentityProvider.Role role) {
+    return verifyQualification(role, null);
+  }
+
+  public CompletionStage<Boolean> verifyQualification(
+      IdentityProvider.Role role, String partnerCode) {
     PartnerQualificationProvider.QualificationRole qualificationRole =
         switch (role) {
           case HELPER -> PartnerQualificationProvider.QualificationRole.HELPER;
@@ -78,8 +88,11 @@ public class VerifiedIdentityService {
     if (qualificationRole == null) {
       return CompletableFuture.completedFuture(true);
     }
+    if (partnerCode == null || partnerCode.isBlank()) {
+      return CompletableFuture.completedFuture(false);
+    }
     return qualificationProvider
-        .verify(qualificationRole)
+        .verify(qualificationRole, partnerCode, "ROLE_ADMISSION")
         .thenApply(result -> result != null && result.qualified());
   }
 
@@ -93,7 +106,18 @@ public class VerifiedIdentityService {
       IdentityProvider.AgeCategory ageCategory,
       LocalDate dateOfBirth,
       String givenName,
-      String familyName) {}
+      String familyName,
+      String phoneNumber) {
+    public VerifiedIdentity(
+        String subjectReference,
+        IdentityProvider.Role role,
+        IdentityProvider.AgeCategory ageCategory,
+        LocalDate dateOfBirth,
+        String givenName,
+        String familyName) {
+      this(subjectReference, role, ageCategory, dateOfBirth, givenName, familyName, null);
+    }
+  }
 
   public static final class ProviderVerificationException extends RuntimeException {
     private ProviderVerificationException() {

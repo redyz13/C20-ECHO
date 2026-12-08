@@ -59,6 +59,16 @@ public class AccessService {
       boolean consentAccepted,
       String consentVersion,
       String authenticationMethod) {
+    return startOrdinaryAccess(
+        declaredAgeCategory, consentAccepted, consentVersion, authenticationMethod, null);
+  }
+
+  public CompletionStage<AccessResult> startOrdinaryAccess(
+      String declaredAgeCategory,
+      boolean consentAccepted,
+      String consentVersion,
+      String authenticationMethod,
+      String partnerCode) {
     if (!consentAccepted
         || !NOTICE_VERSION.equals(consentVersion)
         || !("SPID".equals(authenticationMethod) || "CIE".equals(authenticationMethod))) {
@@ -85,20 +95,22 @@ public class AccessService {
                   || !declaredAgeCategory.equals(verifiedCategory)) {
                 return CompletableFuture.completedFuture(AccessResult.refused());
               }
-              return identities
-                  .verifyQualification(identity.role())
-                  .thenCompose(
-                      qualified -> {
-                        if (!qualified) {
-                          return CompletableFuture.completedFuture(AccessResult.refused());
-                        }
-                        if ("MINOR".equals(verifiedCategory)) {
-                          return CompletableFuture.completedFuture(
-                              createParentalChallenge(identity, consentVersion));
-                        }
-                        return CompletableFuture.completedFuture(
-                            activate(identity, consentVersion, null, null));
-                      });
+              CompletionStage<Boolean> qualificationCheck =
+                  identity.role() == org.c20.echo.integrations.IdentityProvider.Role.CALLER
+                      ? identities.verifyQualification(identity.role())
+                      : identities.verifyQualification(identity.role(), partnerCode);
+              return qualificationCheck.thenCompose(
+                  qualified -> {
+                    if (!qualified) {
+                      return CompletableFuture.completedFuture(AccessResult.refused());
+                    }
+                    if ("MINOR".equals(verifiedCategory)) {
+                      return CompletableFuture.completedFuture(
+                          createParentalChallenge(identity, consentVersion));
+                    }
+                    return CompletableFuture.completedFuture(
+                        activate(identity, consentVersion, null, null, partnerCode));
+                  });
             })
         .exceptionallyCompose(
             failure -> {
@@ -141,7 +153,8 @@ public class AccessService {
                       pending.getRole(),
                       pending.getAgeCategory(),
                       pending.identityEnvelope(),
-                      pending.consentEnvelope());
+                      pending.consentEnvelope(),
+                      null);
               deletePending(pending.getId());
               return result;
             });
@@ -265,7 +278,8 @@ public class AccessService {
       VerifiedIdentityService.VerifiedIdentity identity,
       String consentVersion,
       EncryptedValue identityEnvelope,
-      EncryptedValue consentEnvelope) {
+      EncryptedValue consentEnvelope,
+      String entityCode) {
     String subjectDigest = digest(identity.subjectReference());
     EncryptedValue protectedIdentity =
         identityEnvelope == null
@@ -289,7 +303,8 @@ public class AccessService {
         identity.role().name(),
         identity.ageCategory().name(),
         protectedIdentity,
-        protectedConsent);
+        protectedConsent,
+        entityCode);
   }
 
   private AccessResult activate(
@@ -297,7 +312,8 @@ public class AccessService {
       String role,
       String ageCategory,
       EncryptedValue identityEnvelope,
-      EncryptedValue consentEnvelope) {
+      EncryptedValue consentEnvelope,
+      String entityCode) {
     return transactions.execute(
         status -> {
           Account account = accounts.findByIdentityDigest(subjectDigest).orElse(null);
@@ -322,6 +338,9 @@ public class AccessService {
                         clock.instant()));
           } else if (!account.getRole().equals(role)) {
             return AccessResult.refused();
+          }
+          if (entityCode != null && !"CALLER".equals(account.getRole())) {
+            account.setEntityCode(entityCode);
           }
           if (!"CALLER".equals(account.getRole())
               && !("HELPER".equals(account.getRole()) || "SUPERVISOR".equals(account.getRole()))) {
@@ -373,7 +392,8 @@ public class AccessService {
         + "\n"
         + identity.givenName()
         + "\n"
-        + identity.familyName();
+        + identity.familyName()
+        + (identity.phoneNumber() == null ? "" : "\n" + identity.phoneNumber());
   }
 
   private static String consentPayload(String version, Instant recordedAt) {
