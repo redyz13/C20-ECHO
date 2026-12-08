@@ -1,10 +1,12 @@
+import { useLocalSearchParams } from 'expo-router';
 import { SessionLayout } from '../../../components/layouts/SessionLayout';
-import { RouteShell } from '../../../components/navigation/RouteShell';
+import { SessionMetadataView } from '../../../components/listening/SessionMetadataView';
 
 export default function GuestSession() {
+  const { sessionId } = useLocalSearchParams<{ sessionId?: string }>();
   return (
     <SessionLayout>
-      <RouteShell title="Sessione di ascolto" />
+      <SessionMetadataView sessionId={sessionId} role="guest" />
     </SessionLayout>
   );
 }
