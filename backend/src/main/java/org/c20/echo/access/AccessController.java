@@ -123,12 +123,12 @@ public class AccessController {
 
   @ExceptionHandler({
     CompletionException.class,
+    java.util.concurrent.TimeoutException.class,
     ExternalProviderException.class,
     VerifiedIdentityService.ProviderVerificationException.class,
     AccessService.EncryptionUnavailableException.class
   })
-  public ResponseEntity<SecurityConfiguration.ErrorResponse> providerUnavailable(
-      RuntimeException exception) {
+  public ResponseEntity<SecurityConfiguration.ErrorResponse> providerUnavailable() {
     return error(HttpStatus.SERVICE_UNAVAILABLE, "PROVIDER_UNAVAILABLE");
   }
 
