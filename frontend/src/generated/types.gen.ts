@@ -226,6 +226,10 @@ export type SessionView = {
      */
     feedbackRequired?: boolean;
     /**
+     * Returned only to the assigned Helper to enable eligible SAP misuse reporting.
+     */
+    sapSession?: boolean;
+    /**
      * Only returned to the assigned Helper; omitted for Caller.
      */
     escalationStatus?: EscalationSummary;
@@ -269,6 +273,7 @@ export type SupervisorAlert = {
     helperId: string;
     reportSummary?: {
         nonAgreedInterruptionCount: number;
+        reportDates?: Array<string>;
     };
 };
 

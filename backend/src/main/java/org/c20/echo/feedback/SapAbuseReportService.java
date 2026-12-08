@@ -51,35 +51,43 @@ public class SapAbuseReportService implements SapAbuseReporter {
 
     return transactions.execute(
         status -> {
-          SapEndedSession ended =
-              endedSessions
-                  .findBySessionId(sessionId)
-                  .orElseThrow(SessionNotReportableException::new);
-          if (!principal.accountId().equals(ended.getAssignedHelperId())) {
+          ReportableSession ended = resolveSession(sessionId);
+          if (!principal.accountId().equals(ended.helperId())) {
             throw new AccessDeniedException("Only the assigned Helper may report this session");
           }
           Instant now = clock.instant();
-          if (ended.getEndedAt().isAfter(now)) {
+          if (ended.endedAt().isAfter(now)) {
             throw new SessionNotReportableException();
           }
           SapGuestSession guestSession =
-              guestSessions.findById(sessionId).orElseThrow(SessionNotReportableException::new);
-          if (!guestSession.getInstallationId().equals(ended.getInstallationId())) {
+              guestSessions
+                  .findById(ended.guestSessionId())
+                  .orElseThrow(SessionNotReportableException::new);
+          if (ended.legacyInstallation() != null
+              && !guestSession.getInstallationId().equals(ended.legacyInstallation())) {
             throw new SessionNotReportableException();
           }
           SapInstallation installation =
               installations
-                  .findByIdForUpdate(ended.getInstallationId())
+                  .findByIdForUpdate(guestSession.getInstallationId())
                   .orElseThrow(SessionNotReportableException::new);
-          SapAbuseReport existing = reports.findBySessionId(sessionId).orElse(null);
+          SapAbuseReport existing = reports.findBySessionId(ended.guestSessionId()).orElse(null);
           if (existing != null) {
             return existing.getId();
+          }
+          if (ended.legacyInstallation() == null) {
+            endedSessions.saveAndFlush(
+                new SapEndedSession(
+                    ended.guestSessionId(),
+                    installation.getId(),
+                    principal.accountId(),
+                    ended.endedAt()));
           }
           SapAbuseReport report =
               reports.save(
                   new SapAbuseReport(
                       UUID.randomUUID(),
-                      sessionId,
+                      ended.guestSessionId(),
                       installation.getId(),
                       principal.accountId(),
                       category.name(),
@@ -88,6 +96,33 @@ public class SapAbuseReportService implements SapAbuseReporter {
           return report.getId();
         });
   }
+
+  private ReportableSession resolveSession(UUID id) {
+    return endedSessions
+        .findBySessionId(id)
+        .map(
+            legacy ->
+                new ReportableSession(
+                    id,
+                    legacy.getAssignedHelperId(),
+                    legacy.getEndedAt(),
+                    legacy.getInstallationId()))
+        .orElseGet(
+            () ->
+                endedSessions
+                    .findCompletedListeningSession(id)
+                    .map(
+                        session ->
+                            new ReportableSession(
+                                session.getGuestSessionId(),
+                                session.getHelperId(),
+                                session.getEndedAt(),
+                                null))
+                    .orElseThrow(SessionNotReportableException::new));
+  }
+
+  private record ReportableSession(
+      UUID guestSessionId, UUID helperId, Instant endedAt, UUID legacyInstallation) {}
 
   public static final class SessionNotReportableException extends RuntimeException {
     public SessionNotReportableException() {

@@ -21,3 +21,19 @@ export const webRtc: SessionTransport<RTCPeerConnection, MediaStream> = {
     return navigator.mediaDevices.getUserMedia(AUDIO_ONLY);
   },
 };
+
+export function openSignaling(url: string, _credential?: string): WebSocket {
+  return new WebSocket(url);
+}
+
+export function attachRemoteAudio(stream: MediaStream) {
+  const audio = new Audio();
+  audio.srcObject = stream;
+  return {
+    play: () => audio.play(),
+    dispose() {
+      audio.pause();
+      audio.srcObject = null;
+    },
+  };
+}
