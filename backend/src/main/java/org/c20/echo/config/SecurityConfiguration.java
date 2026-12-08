@@ -155,6 +155,17 @@ public class SecurityConfiguration {
                     .hasAnyRole("CALLER", "HELPER", "SUPERVISOR")
                     .requestMatchers("/api/v1/profiles/**")
                     .access(registeredActor())
+                    .requestMatchers(
+                        HttpMethod.GET,
+                        "/api/v1/listening/categories",
+                        "/api/v1/listening/requests/current")
+                    .access(callerRoute())
+                    .requestMatchers(HttpMethod.POST, "/api/v1/listening/requests")
+                    .access(callerRoute())
+                    .requestMatchers(HttpMethod.DELETE, "/api/v1/listening/requests/*")
+                    .access(callerRoute())
+                    .requestMatchers(HttpMethod.GET, "/api/v1/listening/requests/*")
+                    .access(requestReader())
                     .requestMatchers("/api/v1/listening/**")
                     .access(registeredActor("ROLE_CALLER"))
                     .requestMatchers("/api/v1/helpers/me/**")
@@ -171,6 +182,12 @@ public class SecurityConfiguration {
                     .access(registeredActor("ROLE_HELPER", "ROLE_SUPERVISOR"))
                     .requestMatchers("/api/v1/fallback-reports/**")
                     .access(registeredActor("ROLE_HELPER", "ROLE_SUPERVISOR"))
+                    .requestMatchers(
+                        HttpMethod.GET, "/api/v1/sessions/*")
+                    .access(sessionParticipantRoute())
+                    .requestMatchers(
+                        HttpMethod.DELETE, "/api/v1/sessions/*")
+                    .access(sessionParticipantRoute())
                     .requestMatchers("/api/v1/sessions/**")
                     .access(registeredActor("ROLE_CALLER", "ROLE_HELPER"))
                     .requestMatchers("/api/v1/notifications/**")
@@ -244,6 +261,61 @@ public class SecurityConfiguration {
               && actor.getAuthorities().stream()
                   .anyMatch(authority -> roles.contains(authority.getAuthority()));
       return new AuthorizationDecision(registered);
+    };
+  }
+
+  private static AuthorizationManager<RequestAuthorizationContext> callerRoute() {
+    return (authentication, context) -> {
+      Authentication actor = authentication.get();
+      if (actor == null || !(actor.getPrincipal() instanceof SessionPrincipal principal)) {
+        return new AuthorizationDecision(false);
+      }
+      boolean registered =
+          principal.accountId() != null
+              && "ORDINARY".equals(principal.mode())
+              && "CALLER".equals(principal.role());
+      boolean sapGuest =
+          principal.accountId() == null
+              && principal.sessionId() != null
+              && "SAP_GUEST".equals(principal.mode())
+              && "CALLER".equals(principal.role());
+      return new AuthorizationDecision(registered || sapGuest);
+    };
+  }
+
+  private static AuthorizationManager<RequestAuthorizationContext> requestReader() {
+    return (authentication, context) -> {
+      Authentication actor = authentication.get();
+      if (actor == null || !(actor.getPrincipal() instanceof SessionPrincipal principal)) {
+        return new AuthorizationDecision(false);
+      }
+      boolean caller =
+          "CALLER".equals(principal.role())
+              && (("ORDINARY".equals(principal.mode()) && principal.accountId() != null)
+                  || ("SAP_GUEST".equals(principal.mode()) && principal.accountId() == null));
+      boolean helper =
+          "HELPER".equals(principal.role())
+              && "ORDINARY".equals(principal.mode())
+              && principal.accountId() != null;
+      return new AuthorizationDecision(caller || helper);
+    };
+  }
+
+  private static AuthorizationManager<RequestAuthorizationContext> sessionParticipantRoute() {
+    return (authentication, context) -> {
+      Authentication actor = authentication.get();
+      if (actor == null || !(actor.getPrincipal() instanceof SessionPrincipal principal)) {
+        return new AuthorizationDecision(false);
+      }
+      boolean caller =
+          "CALLER".equals(principal.role())
+              && (("ORDINARY".equals(principal.mode()) && principal.accountId() != null)
+                  || ("SAP_GUEST".equals(principal.mode()) && principal.accountId() == null));
+      boolean helper =
+          "HELPER".equals(principal.role())
+              && "ORDINARY".equals(principal.mode())
+              && principal.accountId() != null;
+      return new AuthorizationDecision(caller || helper);
     };
   }
 
