@@ -65,6 +65,12 @@ public class AccountDeletionService {
     profiles
         .findByAccountIdAndDeletedAtIsNull(accountId)
         .ifPresent(profile -> profile.delete(deletionTime));
+    jdbc.update(
+        "UPDATE echo.session_feedback SET caller_account_id = NULL WHERE caller_account_id = ?",
+        accountId);
+    jdbc.update(
+        "UPDATE echo.listening_requests SET description = NULL WHERE caller_account_id = ?",
+        accountId);
     account.anonymize(replacementDigest());
   }
 

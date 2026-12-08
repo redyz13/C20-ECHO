@@ -98,6 +98,7 @@ public class HelperManagementService {
                 })
             .toList();
     availability.deleteAllByHelperId(helperId);
+    availability.flush();
     availability.saveAll(replacement);
     return response(helperId, replacement);
   }

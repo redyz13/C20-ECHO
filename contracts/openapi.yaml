@@ -2053,6 +2053,9 @@ components:
         feedbackRequired:
           type: boolean
           description: Returned only to the ordinary Caller; true when mandatory feedback is pending. Omitted for Helper and SAP Caller.
+        sapSession:
+          type: boolean
+          description: Returned only to the assigned Helper to enable eligible SAP misuse reporting.
         escalationStatus:
           allOf:
             - $ref: '#/components/schemas/EscalationSummary'
@@ -2147,6 +2150,11 @@ components:
             nonAgreedInterruptionCount:
               type: integer
               minimum: 0
+            reportDates:
+              type: array
+              items:
+                type: string
+                format: date-time
     EscalationAcknowledgement:
       type: object
       additionalProperties: false
