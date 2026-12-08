@@ -75,7 +75,9 @@ public class MatchingService {
   @Transactional
   public void startMatching(UUID requestId) {
     ListeningRequest request =
-        requests.findForUpdate(requestId).orElseThrow(RequestTransitionService.RequestNotFoundException::new);
+        requests
+            .findForUpdate(requestId)
+            .orElseThrow(RequestTransitionService.RequestNotFoundException::new);
     if (!"WAITING".equals(request.getStatus())
         || !proposals.findAllByRequestIdAndStatus(requestId, "PENDING").isEmpty()) {
       return;
@@ -87,7 +89,9 @@ public class MatchingService {
   public ProposalDecision accept(UUID proposalId) {
     UUID helperId = currentHelperId();
     MatchingProposal initial =
-        proposals.findById(proposalId).orElseThrow(RequestTransitionService.RequestNotFoundException::new);
+        proposals
+            .findById(proposalId)
+            .orElseThrow(RequestTransitionService.RequestNotFoundException::new);
     ListeningRequest request =
         requests
             .findForUpdate(initial.getRequestId())
@@ -129,7 +133,9 @@ public class MatchingService {
   public void reject(UUID proposalId) {
     UUID helperId = currentHelperId();
     MatchingProposal initial =
-        proposals.findById(proposalId).orElseThrow(RequestTransitionService.RequestNotFoundException::new);
+        proposals
+            .findById(proposalId)
+            .orElseThrow(RequestTransitionService.RequestNotFoundException::new);
     ListeningRequest request =
         requests
             .findForUpdate(initial.getRequestId())
@@ -161,7 +167,9 @@ public class MatchingService {
   @Transactional
   public void cancelForCaller(UUID requestId, String callerReference) {
     ListeningRequest request =
-        requests.findForUpdate(requestId).orElseThrow(RequestTransitionService.RequestNotFoundException::new);
+        requests
+            .findForUpdate(requestId)
+            .orElseThrow(RequestTransitionService.RequestNotFoundException::new);
     if (!request.getCallerReference().equals(callerReference)) {
       throw new RequestTransitionService.RequestNotFoundException();
     }
@@ -181,9 +189,18 @@ public class MatchingService {
     transitions.cancel(requestId, now);
     withdrawPending(request, now, null);
     if (sameTickAssignment && sessionId != null) {
+      if (assignedHelper != null) {
+        proposals
+            .findByRequestIdAndHelperId(requestId, assignedHelper)
+            .filter(proposal -> proposal.withdraw(now))
+            .ifPresent(
+                proposal -> {
+                  proposals.save(proposal);
+                  notifications.withdrawEvent(assignedHelper.toString(), proposal.getEventKey());
+                });
+      }
       sessions.deleteById(sessionId);
-      notifications.withdrawEvent(
-          callerReference, eventKey(requestId, "assigned"));
+      notifications.withdrawEvent(callerReference, eventKey(requestId, "assigned"));
       if (assignedHelper != null) {
         notifications.deliver(
             assignedHelper.toString(),
@@ -226,13 +243,11 @@ public class MatchingService {
   public void expireDueWork() {
     Instant now = clock.instant();
     for (MatchingProposal proposal : proposals.findExpired(now)) {
-      ListeningRequest request =
-          requests.findForUpdate(proposal.getRequestId()).orElse(null);
+      ListeningRequest request = requests.findForUpdate(proposal.getRequestId()).orElse(null);
       if (request == null || !"WAITING".equals(request.getStatus())) {
         continue;
       }
-      MatchingProposal locked =
-          proposals.findForUpdate(proposal.getId()).orElse(null);
+      MatchingProposal locked = proposals.findForUpdate(proposal.getId()).orElse(null);
       if (locked == null || !locked.expire(now)) {
         continue;
       }
@@ -241,16 +256,14 @@ public class MatchingService {
       continueWhenGroupResolved(request, now);
     }
     for (ListeningRequest candidate : requests.findWaitingPastOverallDeadline(now)) {
-      ListeningRequest request =
-          requests.findForUpdate(candidate.getId()).orElse(null);
+      ListeningRequest request = requests.findForUpdate(candidate.getId()).orElse(null);
       if (request != null && "WAITING".equals(request.getStatus())) {
         makeUnassigned(request, now);
       }
     }
     Instant reconnectCutoff = now.minusSeconds(60);
     for (ListeningRequest candidate : requests.findWaitingWithStaleCaller(reconnectCutoff)) {
-      ListeningRequest request =
-          requests.findForUpdate(candidate.getId()).orElse(null);
+      ListeningRequest request = requests.findForUpdate(candidate.getId()).orElse(null);
       if (request != null && "WAITING".equals(request.getStatus())) {
         transitions.cancel(request.getId(), now);
         withdrawPending(request, now, null);
@@ -275,14 +288,10 @@ public class MatchingService {
         proposals.findAllByRequestIdAndStatus(request.getId(), "PENDING").stream()
             .map(MatchingProposal::getHelperId)
             .collect(Collectors.toCollection(ArrayList::new));
-    proposals
-        .findAllByRequestIdAndStatus(request.getId(), "REJECTED")
-        .stream()
+    proposals.findAllByRequestIdAndStatus(request.getId(), "REJECTED").stream()
         .map(MatchingProposal::getHelperId)
         .forEach(contacted::add);
-    proposals
-        .findAllByRequestIdAndStatus(request.getId(), "WITHDRAWN")
-        .stream()
+    proposals.findAllByRequestIdAndStatus(request.getId(), "WITHDRAWN").stream()
         .map(MatchingProposal::getHelperId)
         .forEach(contacted::add);
     List<EligibleParticipantProvider.EligibleParticipant> eligible;
@@ -302,7 +311,8 @@ public class MatchingService {
     }
     List<EligibleParticipantProvider.EligibleParticipant> selected =
         eligible.stream()
-            .filter(participant -> !contacted.contains(UUID.fromString(participant.participantId())))
+            .filter(
+                participant -> !contacted.contains(UUID.fromString(participant.participantId())))
             .sorted(candidateOrder(request))
             .limit(groupSize)
             .toList();
@@ -310,8 +320,7 @@ public class MatchingService {
       makeUnassigned(request, now);
       return;
     }
-    Instant deadline =
-        min(now.plus(proposalWindow), request.getOverallDeadline());
+    Instant deadline = min(now.plus(proposalWindow), request.getOverallDeadline());
     if (!deadline.isAfter(now)) {
       makeUnassigned(request, now);
       return;
@@ -360,7 +369,8 @@ public class MatchingService {
     if (affinity == null) {
       return Double.NEGATIVE_INFINITY;
     }
-    OptionalDouble score = affinity.affinityFor(request.getCallerReference(), participant.participantId());
+    OptionalDouble score =
+        affinity.affinityFor(request.getCallerReference(), participant.participantId());
     return score.isPresent() && Double.isFinite(score.getAsDouble())
         ? score.getAsDouble()
         : Double.NEGATIVE_INFINITY;
@@ -387,8 +397,7 @@ public class MatchingService {
         request.getId().toString());
   }
 
-  private void withdrawPending(
-      ListeningRequest request, Instant at, MatchingProposal except) {
+  private void withdrawPending(ListeningRequest request, Instant at, MatchingProposal except) {
     for (MatchingProposal pending :
         proposals.findAllByRequestIdAndStatus(request.getId(), "PENDING")) {
       if (except != null && except.getId().equals(pending.getId())) {
@@ -396,8 +405,7 @@ public class MatchingService {
       }
       if (pending.withdraw(at)) {
         proposals.save(pending);
-        notifications.withdrawEvent(
-            pending.getHelperId().toString(), pending.getEventKey());
+        notifications.withdrawEvent(pending.getHelperId().toString(), pending.getEventKey());
       }
     }
   }

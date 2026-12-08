@@ -47,7 +47,7 @@ public interface ListeningRequestRepository extends JpaRepository<ListeningReque
   @Query(
       value =
           """
-          SELECT category_id AS categoryId, label
+          SELECT category_id AS "categoryId", label
           FROM echo.listening_categories
           WHERE active = TRUE
           ORDER BY category_id

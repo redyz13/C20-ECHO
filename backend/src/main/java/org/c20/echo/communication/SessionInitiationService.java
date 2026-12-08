@@ -4,7 +4,6 @@ import java.security.SecureRandom;
 import java.time.Clock;
 import java.util.List;
 import java.util.UUID;
-import org.c20.echo.communication.SessionStateEventPublisher.SessionStateEvent;
 import org.c20.echo.requests.ListeningRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,14 +26,11 @@ public class SessionInitiationService {
           "Loto");
 
   private final ListeningSessionRepository sessions;
-  private final SessionStateEventPublisher events;
   private final Clock clock;
   private final SecureRandom random;
 
-  public SessionInitiationService(
-      ListeningSessionRepository sessions, SessionStateEventPublisher events, Clock clock) {
+  public SessionInitiationService(ListeningSessionRepository sessions, Clock clock) {
     this.sessions = sessions;
-    this.events = events;
     this.clock = clock;
     this.random = new SecureRandom();
   }
@@ -51,19 +47,16 @@ public class SessionInitiationService {
     }
     ListeningSessionContext session =
         sessions.save(
-        new ListeningSessionContext(
-            UUID.randomUUID(),
-            request.getId(),
-            request.getCallerReference(),
-            helperId,
-            NICKNAMES.get(callerName),
-            NICKNAMES.get(helperName),
-            request.isCallerMinor(),
-            request.getDesiredChannel(),
-            clock.instant()));
-    events.publish(
-        new SessionStateEvent(
-            session.getId(), null, SessionStateEventPublisher.State.ACTIVE, session.getStartedAt()));
+            new ListeningSessionContext(
+                UUID.randomUUID(),
+                request.getId(),
+                request.getCallerReference(),
+                helperId,
+                NICKNAMES.get(callerName),
+                NICKNAMES.get(helperName),
+                request.isCallerMinor(),
+                request.getDesiredChannel(),
+                clock.instant()));
     return session;
   }
 }

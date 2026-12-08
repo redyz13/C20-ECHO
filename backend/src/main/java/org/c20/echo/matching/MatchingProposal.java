@@ -36,12 +36,7 @@ public class MatchingProposal {
   protected MatchingProposal() {}
 
   public MatchingProposal(
-      UUID id,
-      UUID requestId,
-      UUID helperId,
-      Instant createdAt,
-      Instant expiresAt,
-      UUID eventKey) {
+      UUID id, UUID requestId, UUID helperId, Instant createdAt, Instant expiresAt, UUID eventKey) {
     if (id == null
         || requestId == null
         || helperId == null

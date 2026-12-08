@@ -9,8 +9,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
-public interface ListeningSessionRepository
-    extends JpaRepository<ListeningSessionContext, UUID> {
+public interface ListeningSessionRepository extends JpaRepository<ListeningSessionContext, UUID> {
   Optional<ListeningSessionContext> findByRequestId(UUID requestId);
 
   @Lock(LockModeType.PESSIMISTIC_WRITE)

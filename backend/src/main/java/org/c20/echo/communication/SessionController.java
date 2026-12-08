@@ -45,9 +45,7 @@ public class SessionController {
         caller ? null : session.isCallerMinor(),
         session.getRequestId(),
         session.getDesiredChannel(),
-        ordinaryCaller && "AWAITING_FEEDBACK".equals(request.getStatus())
-            ? Boolean.TRUE
-            : null);
+        ordinaryCaller && "AWAITING_FEEDBACK".equals(request.getStatus()) ? Boolean.TRUE : null);
   }
 
   @DeleteMapping("/{sessionId}")
@@ -58,9 +56,7 @@ public class SessionController {
   }
 
   private ListeningSessionContext requireParticipant(UUID sessionId) {
-    ListeningSessionContext session =
-        transitions
-            .session(sessionId);
+    ListeningSessionContext session = transitions.session(sessionId);
     SecurityConfiguration.SessionPrincipal principal = SecurityConfiguration.currentSession();
     boolean caller =
         "CALLER".equals(principal.role())

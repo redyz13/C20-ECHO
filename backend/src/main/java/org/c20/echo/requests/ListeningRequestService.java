@@ -154,8 +154,10 @@ public class ListeningRequestService {
       AuthenticatedSession session =
           authenticatedSessions
               .findById(principal.sessionId())
-              .orElseThrow(() -> new org.springframework.security.access.AccessDeniedException(
-                  "A valid Caller session is required"));
+              .orElseThrow(
+                  () ->
+                      new org.springframework.security.access.AccessDeniedException(
+                          "A valid Caller session is required"));
       if (!session.getAccountId().equals(principal.accountId())
           || !"CALLER".equals(session.getRole())
           || !"ORDINARY".equals(session.getMode())) {
@@ -173,8 +175,7 @@ public class ListeningRequestService {
         && principal.accountId() == null
         && principal.sessionId() != null
         && sapSessions.existsById(principal.sessionId())) {
-      return new Caller(
-          principal.getName(), null, principal.sessionId(), "SAP_GUEST", true);
+      return new Caller(principal.getName(), null, principal.sessionId(), "SAP_GUEST", true);
     }
     throw new org.springframework.security.access.AccessDeniedException(
         "A valid Caller session is required");
@@ -190,13 +191,17 @@ public class ListeningRequestService {
         .anyMatch(category -> category == null || category.isBlank() || category.length() > 40)) {
       throw new RequestException(HttpStatus.UNPROCESSABLE_ENTITY, "CATEGORY_NOT_PERMITTED");
     }
-    if (submission.description() != null && submission.description().length() > 500) {
+    if (submission.description() != null && utf16CodeUnitLength(submission.description()) > 500) {
       throw new RequestException(HttpStatus.UNPROCESSABLE_ENTITY, "DESCRIPTION_TOO_LONG");
     }
     if (!"CHAT".equals(submission.desiredChannel())
         && !"AUDIO".equals(submission.desiredChannel())) {
       throw new RequestException(HttpStatus.UNPROCESSABLE_ENTITY, "CHANNEL_NOT_SUPPORTED");
     }
+  }
+
+  private static int utf16CodeUnitLength(String value) {
+    return value.length();
   }
 
   private record Caller(

@@ -7,7 +7,6 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
-import jakarta.persistence.OrderBy;
 import jakarta.persistence.PostLoad;
 import jakarta.persistence.Table;
 import jakarta.persistence.Transient;
@@ -42,7 +41,6 @@ public class ListeningRequest {
       schema = "echo",
       joinColumns = @JoinColumn(name = "request_id"))
   @Column(name = "category_id", nullable = false, length = 40)
-  @OrderBy("category_id ASC")
   private Set<String> categoryIds = new TreeSet<>();
 
   @Column(length = 500)

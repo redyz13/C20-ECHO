@@ -182,11 +182,9 @@ public class SecurityConfiguration {
                     .access(registeredActor("ROLE_HELPER", "ROLE_SUPERVISOR"))
                     .requestMatchers("/api/v1/fallback-reports/**")
                     .access(registeredActor("ROLE_HELPER", "ROLE_SUPERVISOR"))
-                    .requestMatchers(
-                        HttpMethod.GET, "/api/v1/sessions/*")
+                    .requestMatchers(HttpMethod.GET, "/api/v1/sessions/*")
                     .access(sessionParticipantRoute())
-                    .requestMatchers(
-                        HttpMethod.DELETE, "/api/v1/sessions/*")
+                    .requestMatchers(HttpMethod.DELETE, "/api/v1/sessions/*")
                     .access(sessionParticipantRoute())
                     .requestMatchers("/api/v1/sessions/**")
                     .access(registeredActor("ROLE_CALLER", "ROLE_HELPER"))

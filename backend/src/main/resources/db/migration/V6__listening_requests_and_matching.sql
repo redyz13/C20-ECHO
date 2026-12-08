@@ -34,6 +34,9 @@ CREATE TABLE echo.listening_requests (
     (caller_mode = 'ORDINARY' AND caller_account_id IS NOT NULL AND caller_session_id IS NULL)
     OR (caller_mode = 'SAP_GUEST' AND caller_account_id IS NULL AND caller_session_id IS NOT NULL)
   ),
+  CONSTRAINT ck_listening_requests_sap_minor CHECK (
+    caller_mode <> 'SAP_GUEST' OR caller_is_minor
+  ),
   CONSTRAINT ck_listening_requests_assignment CHECK (
     (status = 'IN_PROGRESS' AND assigned_helper_id IS NOT NULL AND session_id IS NOT NULL)
     OR (status <> 'IN_PROGRESS')
@@ -105,3 +108,8 @@ CREATE INDEX ix_listening_sessions_caller_active
 CREATE INDEX ix_listening_sessions_helper_active
   ON echo.listening_sessions (helper_id, started_at DESC)
   WHERE status = 'ACTIVE';
+
+ALTER TABLE echo.listening_requests
+  ADD CONSTRAINT fk_listening_requests_session
+  FOREIGN KEY (session_id) REFERENCES echo.listening_sessions (id)
+  DEFERRABLE INITIALLY DEFERRED;
