@@ -39,15 +39,21 @@ class DemoIdentityAccessTest {
         var disabled = new MockExternalServicesFactory(settings, scheduler).identityProvider();
         assertFalse(disabled.supportsDemoIdentities());
         assertFalse(
-            disabled.authenticateDemo("SUPERVISOR_ADULT").toCompletableFuture().join()
+            disabled
+                .authenticateDemo("SUPERVISOR_ADULT")
+                .toCompletableFuture()
+                .join()
                 .authenticated());
-        var enabled =
-            new MockExternalServicesFactory(settings, scheduler, true).identityProvider();
+        var enabled = new MockExternalServicesFactory(settings, scheduler, true).identityProvider();
         assertTrue(enabled.supportsDemoIdentities());
-        assertFalse(enabled.authenticateDemo("INVALID").toCompletableFuture().join().authenticated());
+        assertFalse(
+            enabled.authenticateDemo("INVALID").toCompletableFuture().join().authenticated());
         assertEquals(
             outcome == Outcome.SUCCESS,
-            enabled.authenticateDemo("SUPERVISOR_ADULT").toCompletableFuture().join()
+            enabled
+                .authenticateDemo("SUPERVISOR_ADULT")
+                .toCompletableFuture()
+                .join()
                 .authenticated());
       }
     } finally {
@@ -80,7 +86,8 @@ class DemoIdentityAccessTest {
           assertEquals("REFUSED", admit(service, "ADULT", identity, null).outcome().status());
           assertEquals("REFUSED", admit(service, "ADULT", identity, "WRONG").outcome().status());
         }
-        assertEquals("REFUSED", admit(service, "MINOR", "HELPER_ADULT", "ECHO-PARTNER").outcome().status());
+        assertEquals(
+            "REFUSED", admit(service, "MINOR", "HELPER_ADULT", "ECHO-PARTNER").outcome().status());
         assertEquals("REFUSED", admit(service, "ADULT", "CALLER_MINOR", null).outcome().status());
         assertEquals(0, accounts.count());
         assertEquals(0, sessions.count());
@@ -91,8 +98,11 @@ class DemoIdentityAccessTest {
         assertEquals("PARENTAL_AUTHORIZATION_REQUIRED", pending.outcome().status());
         assertNull(pending.sessionToken());
         var minor =
-            service.requestParentalAuthorization(pending.outcome().accessChallengeId(), pending.pendingBinding())
-                .toCompletableFuture().join();
+            service
+                .requestParentalAuthorization(
+                    pending.outcome().accessChallengeId(), pending.pendingBinding())
+                .toCompletableFuture()
+                .join();
         assertEquals("CALLER", caller.outcome().session().role());
         assertEquals("HELPER", helper.outcome().session().role());
         assertEquals("SUPERVISOR", supervisor.outcome().session().role());

@@ -8,6 +8,7 @@ import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.UUID;
@@ -70,7 +71,12 @@ public class AccessService {
       String authenticationMethod,
       String partnerCode) {
     return startOrdinaryAccess(
-        declaredAgeCategory, consentAccepted, consentVersion, authenticationMethod, partnerCode, null);
+        declaredAgeCategory,
+        consentAccepted,
+        consentVersion,
+        authenticationMethod,
+        partnerCode,
+        null);
   }
 
   public boolean supportsDemoIdentities() {
@@ -365,7 +371,7 @@ public class AccessService {
               && !("HELPER".equals(account.getRole()) || "SUPERVISOR".equals(account.getRole()))) {
             return AccessResult.refused();
           }
-          Instant now = clock.instant();
+          Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
           UUID sessionId = UUID.randomUUID();
           String token = randomValue();
           String csrfToken = randomValue();
