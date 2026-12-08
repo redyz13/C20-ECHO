@@ -136,6 +136,9 @@ class MatchingFlowTest {
     when(proposals.findAllByRequestIdAndStatus(request.getId(), "PENDING")).thenReturn(List.of());
     when(sessions.save(any(ListeningSessionContext.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
+    when(participants.findEligible(any()))
+        .thenReturn(CompletableFuture.completedFuture(List.of()))
+        .thenReturn(CompletableFuture.completedFuture(List.of(participant(HELPER_ID))));
     RequestTransitionService transitions =
         new RequestTransitionService(
             requests, sessions, mock(SessionStateEventPublisher.class), CLOCK);
@@ -151,6 +154,12 @@ class MatchingFlowTest {
             notifications,
             CLOCK);
     authenticateHelper();
+
+    var unavailable =
+        assertThrows(
+            MatchingService.MatchingException.class, () -> matching.accept(proposal.getId()));
+    assertEquals("HELPER_NO_LONGER_ELIGIBLE", unavailable.code());
+    verify(sessions, never()).save(any(ListeningSessionContext.class));
 
     MatchingService.ProposalDecision first = matching.accept(proposal.getId());
     MatchingService.ProposalDecision retry = matching.accept(proposal.getId());
@@ -322,6 +331,8 @@ class MatchingFlowTest {
     when(proposals.findAllByRequestIdAndStatus(request.getId(), "PENDING")).thenReturn(List.of());
     when(sessions.save(any(ListeningSessionContext.class)))
         .thenAnswer(invocation -> invocation.getArgument(0));
+    when(participants.findEligible(any()))
+        .thenReturn(CompletableFuture.completedFuture(List.of(participant(HELPER_ID))));
     RequestTransitionService transitions =
         new RequestTransitionService(
             requests, sessions, mock(SessionStateEventPublisher.class), CLOCK);

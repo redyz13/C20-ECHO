@@ -110,7 +110,7 @@ public class ListeningRequestService {
     SecurityConfiguration.SessionPrincipal principal = SecurityConfiguration.currentSession();
     ListeningRequest request =
         requests
-            .findById(requestId)
+            .findForUpdate(requestId)
             .orElseThrow(() -> new RequestException(HttpStatus.NOT_FOUND, "NOT_FOUND"));
     boolean owner = request.getCallerReference().equals(principal.getName());
     boolean assignedHelper =
@@ -167,7 +167,7 @@ public class ListeningRequestService {
       return new Caller(
           principal.getName(),
           principal.accountId(),
-          principal.sessionId(),
+          null,
           "ORDINARY",
           "MINOR".equals(session.getAgeCategory()));
     }

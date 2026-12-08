@@ -16,6 +16,7 @@ public interface ListeningRequestRepository extends JpaRepository<ListeningReque
   @Query("select request from ListeningRequest request where request.id = :id")
   Optional<ListeningRequest> findForUpdate(@Param("id") UUID id);
 
+  @Lock(LockModeType.PESSIMISTIC_WRITE)
   @Query(
       """
       select request from ListeningRequest request
@@ -28,21 +29,21 @@ public interface ListeningRequestRepository extends JpaRepository<ListeningReque
 
   @Query(
       """
-      select request from ListeningRequest request
+      select request.id from ListeningRequest request
       where request.status = 'WAITING'
         and request.overallDeadline <= :now
       order by request.overallDeadline, request.id
       """)
-  List<ListeningRequest> findWaitingPastOverallDeadline(@Param("now") Instant now);
+  List<UUID> findWaitingPastOverallDeadline(@Param("now") Instant now);
 
   @Query(
       """
-      select request from ListeningRequest request
+      select request.id from ListeningRequest request
       where request.status = 'WAITING'
         and request.callerLastSeenAt <= :cutoff
       order by request.callerLastSeenAt, request.id
       """)
-  List<ListeningRequest> findWaitingWithStaleCaller(@Param("cutoff") Instant cutoff);
+  List<UUID> findWaitingWithStaleCaller(@Param("cutoff") Instant cutoff);
 
   @Query(
       value =

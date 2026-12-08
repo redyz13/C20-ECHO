@@ -90,6 +90,12 @@ class ListeningRequestFlowTest {
 
     assertEquals("WAITING", created.status());
     verify(matching).startMatching(created.requestId());
+    verify(requests)
+        .saveAndFlush(
+            org.mockito.ArgumentMatchers.argThat(
+                request ->
+                    ACCOUNT_ID.equals(request.getCallerAccountId())
+                        && request.getCallerSessionId() == null));
   }
 
   @Test

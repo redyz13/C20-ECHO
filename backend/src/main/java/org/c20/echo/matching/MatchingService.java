@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -40,6 +41,9 @@ public class MatchingService {
   private final Clock clock;
   private final Duration proposalWindow;
   private final int groupSize;
+
+  @Value("${echo.matching.reconnect-grace:PT60S}")
+  private Duration reconnectGrace = Duration.ofSeconds(60);
 
   public MatchingService(
       ListeningRequestRepository requests,
@@ -108,12 +112,16 @@ public class MatchingService {
         && request.getSessionId() != null) {
       return new ProposalDecision(proposal.getId(), "ACCEPTED", request.getSessionId());
     }
-    Instant now = clock.instant();
+    Instant now = decisionTime();
     if (!"WAITING".equals(request.getStatus())
         || !"PENDING".equals(proposal.getStatus())
         || !proposal.getExpiresAt().isAfter(now)
         || !request.getOverallDeadline().isAfter(now)) {
       throw new MatchingException(HttpStatus.CONFLICT, "PROPOSAL_EXPIRED");
+    }
+    if (eligibleParticipants(request, now).stream()
+        .noneMatch(candidate -> helperId.toString().equals(candidate.participantId()))) {
+      throw new MatchingException(HttpStatus.CONFLICT, "HELPER_NO_LONGER_ELIGIBLE");
     }
     ListeningSessionContext session = sessionInitiation.initiate(request, helperId);
     transitions.helperAccepted(request.getId(), helperId, session.getId(), now);
@@ -176,7 +184,7 @@ public class MatchingService {
     if ("CANCELLED".equals(request.getStatus())) {
       return;
     }
-    Instant now = clock.instant();
+    Instant now = decisionTime();
     boolean sameTickAssignment =
         "IN_PROGRESS".equals(request.getStatus())
             && request.getDecisionAt() != null
@@ -255,16 +263,18 @@ public class MatchingService {
       notifications.withdrawEvent(locked.getHelperId().toString(), locked.getEventKey());
       continueWhenGroupResolved(request, now);
     }
-    for (ListeningRequest candidate : requests.findWaitingPastOverallDeadline(now)) {
-      ListeningRequest request = requests.findForUpdate(candidate.getId()).orElse(null);
+    for (UUID candidate : requests.findWaitingPastOverallDeadline(now)) {
+      ListeningRequest request = requests.findForUpdate(candidate).orElse(null);
       if (request != null && "WAITING".equals(request.getStatus())) {
         makeUnassigned(request, now);
       }
     }
-    Instant reconnectCutoff = now.minusSeconds(60);
-    for (ListeningRequest candidate : requests.findWaitingWithStaleCaller(reconnectCutoff)) {
-      ListeningRequest request = requests.findForUpdate(candidate.getId()).orElse(null);
-      if (request != null && "WAITING".equals(request.getStatus())) {
+    Instant reconnectCutoff = now.minus(reconnectGrace);
+    for (UUID candidate : requests.findWaitingWithStaleCaller(reconnectCutoff)) {
+      ListeningRequest request = requests.findForUpdate(candidate).orElse(null);
+      if (request != null
+          && "WAITING".equals(request.getStatus())
+          && !request.getCallerLastSeenAt().isAfter(reconnectCutoff)) {
         transitions.cancel(request.getId(), now);
         withdrawPending(request, now, null);
         notifications.deliver(
@@ -274,6 +284,11 @@ public class MatchingService {
             request.getId().toString());
       }
     }
+  }
+
+  private Instant decisionTime() {
+    // PostgreSQL persists timestamps at microsecond precision.
+    return clock.instant().truncatedTo(ChronoUnit.MICROS);
   }
 
   private void matchNext(ListeningRequest request, Instant now) {
@@ -294,23 +309,8 @@ public class MatchingService {
     proposals.findAllByRequestIdAndStatus(request.getId(), "WITHDRAWN").stream()
         .map(MatchingProposal::getHelperId)
         .forEach(contacted::add);
-    List<EligibleParticipantProvider.EligibleParticipant> eligible;
-    try {
-      eligible =
-          participants
-              .findEligible(
-                  new EligibleParticipantProvider.EligibilityCriteria(
-                      request.getId().toString(),
-                      request.getCategoryIds().stream().sorted().toList(),
-                      request.isCallerMinor(),
-                      now))
-              .toCompletableFuture()
-              .join();
-    } catch (CompletionException exception) {
-      throw new MatchingException(HttpStatus.SERVICE_UNAVAILABLE, "ELIGIBILITY_UNAVAILABLE");
-    }
     List<EligibleParticipantProvider.EligibleParticipant> selected =
-        eligible.stream()
+        eligibleParticipants(request, now).stream()
             .filter(
                 participant -> !contacted.contains(UUID.fromString(participant.participantId())))
             .sorted(candidateOrder(request))
@@ -347,6 +347,23 @@ public class MatchingService {
           proposal.getEventKey(),
           NotificationResponse.Type.MATCHING_PROPOSAL,
           proposal.getId().toString());
+    }
+  }
+
+  private List<EligibleParticipantProvider.EligibleParticipant> eligibleParticipants(
+      ListeningRequest request, Instant now) {
+    try {
+      return participants
+          .findEligible(
+              new EligibleParticipantProvider.EligibilityCriteria(
+                  request.getId().toString(),
+                  request.getCategoryIds().stream().sorted().toList(),
+                  request.isCallerMinor(),
+                  now))
+          .toCompletableFuture()
+          .join();
+    } catch (CompletionException exception) {
+      throw new MatchingException(HttpStatus.SERVICE_UNAVAILABLE, "ELIGIBILITY_UNAVAILABLE");
     }
   }
 
