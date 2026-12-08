@@ -82,12 +82,12 @@ export function RoleNavigation({ role }: { role: EchoRole }) {
               accessibilityState={{ selected }}
               onFocus={() => setFocusedHref(item.href)}
               onBlur={() => setFocusedHref(null)}
-              style={[
+              style={StyleSheet.flatten([
                 styles.link,
                 sidebar && styles.sidebarLink,
                 selected && styles.selected,
                 focusedHref === item.href && styles.focused,
-              ]}
+              ])}
             >
               <MaterialDesignIcons
                 name={item.icon}
