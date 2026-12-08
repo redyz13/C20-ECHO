@@ -392,7 +392,8 @@ public class AccessService {
         + "\n"
         + identity.givenName()
         + "\n"
-        + identity.familyName();
+        + identity.familyName()
+        + (identity.phoneNumber() == null ? "" : "\n" + identity.phoneNumber());
   }
 
   private static String consentPayload(String version, Instant recordedAt) {

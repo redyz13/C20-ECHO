@@ -13,4 +13,6 @@ public interface AuthenticatedSessionRepository extends JpaRepository<Authentica
   Optional<AuthenticatedSession> findByIdAndRevokedAtIsNullAndExpiresAtAfter(UUID id, Instant now);
 
   List<AuthenticatedSession> findAllByAccountIdAndRevokedAtIsNull(UUID accountId);
+
+  void deleteAllByAccountId(UUID accountId);
 }

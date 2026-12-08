@@ -24,6 +24,7 @@ public class AccountDeletionService {
   private final QualificationRepository qualifications;
   private final Clock clock;
   private final JdbcTemplate jdbc;
+  private final RetentionPolicy retention;
 
   public AccountDeletionService(
       AccountRepository accounts,
@@ -32,7 +33,8 @@ public class AccountDeletionService {
       AvailabilityRepository availability,
       QualificationRepository qualifications,
       Clock clock,
-      JdbcTemplate jdbc) {
+      JdbcTemplate jdbc,
+      RetentionPolicy retention) {
     this.accounts = accounts;
     this.sessions = sessions;
     this.profiles = profiles;
@@ -40,6 +42,7 @@ public class AccountDeletionService {
     this.qualifications = qualifications;
     this.clock = clock;
     this.jdbc = jdbc;
+    this.retention = retention;
   }
 
   @Transactional
@@ -47,18 +50,46 @@ public class AccountDeletionService {
     UUID accountId = ProfileService.requireOwner();
     Account account = accounts.findById(accountId).orElseThrow(ProfileService::notFound);
     var deletionTime = clock.instant();
-    sessions
-        .findAllByAccountIdAndRevokedAtIsNull(accountId)
-        .forEach(session -> session.revoke(deletionTime));
+    sessions.deleteAllByAccountId(accountId);
+    jdbc.update(
+        "DELETE FROM echo.pending_access WHERE subject_digest = ?", account.getIdentityDigest());
     availability.deleteAllByHelperId(accountId);
     qualifications.deleteAllByHelperId(accountId);
     jdbc.update("DELETE FROM echo.qualification_proposals WHERE helper_id = ?", accountId);
     jdbc.update("DELETE FROM echo.partner_verification_results WHERE helper_id = ?", accountId);
-    jdbc.update("DELETE FROM echo.notifications WHERE recipient_id = ?", accountId.toString());
+    jdbc.update("DELETE FROM echo.qualification_proposals WHERE proposed_by = ?", accountId);
+    jdbc.update(
+        "DELETE FROM echo.notifications WHERE recipient_id = ? OR resource_id = ?",
+        accountId.toString(),
+        accountId.toString());
     profiles
         .findByAccountIdAndDeletedAtIsNull(accountId)
         .ifPresent(profile -> profile.delete(deletionTime));
     account.anonymize(replacementDigest());
+  }
+
+  /** Internal maintenance boundary. Only explicitly configured categories are purged. */
+  @Transactional
+  public int purgeExpired() {
+    var now = clock.instant();
+    int removed = 0;
+    var sessionDuration = retention.durationFor("inactive-sessions");
+    if (sessionDuration != null) {
+      removed +=
+          jdbc.update(
+              "DELETE FROM echo.authenticated_sessions WHERE "
+                  + "(revoked_at IS NOT NULL AND revoked_at <= ?) OR expires_at <= ?",
+              java.sql.Timestamp.from(now.minus(sessionDuration)),
+              java.sql.Timestamp.from(now.minus(sessionDuration)));
+    }
+    var auditDuration = retention.durationFor("audit-events");
+    if (auditDuration != null) {
+      removed +=
+          jdbc.update(
+              "DELETE FROM echo.audit_events WHERE recorded_at <= ?",
+              java.sql.Timestamp.from(now.minus(auditDuration)));
+    }
+    return removed;
   }
 
   private static String replacementDigest() {

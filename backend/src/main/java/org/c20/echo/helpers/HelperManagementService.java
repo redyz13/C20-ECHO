@@ -39,6 +39,7 @@ public class HelperManagementService {
   private final Clock clock;
   private final JdbcTemplate jdbc;
   private final TransactionTemplate transactions;
+  private final org.c20.echo.access.AuthenticatedSessionRepository sessions;
 
   public HelperManagementService(
       AvailabilityRepository availability,
@@ -51,7 +52,8 @@ public class HelperManagementService {
       ObjectProvider<AuthenticatedEncryptionService> encryption,
       Clock clock,
       JdbcTemplate jdbc,
-      PlatformTransactionManager transactionManager) {
+      PlatformTransactionManager transactionManager,
+      org.c20.echo.access.AuthenticatedSessionRepository sessions) {
     this.availability = availability;
     this.qualifications = qualifications;
     this.accounts = accounts;
@@ -63,6 +65,7 @@ public class HelperManagementService {
     this.clock = clock;
     this.jdbc = jdbc;
     this.transactions = new TransactionTemplate(transactionManager);
+    this.sessions = sessions;
   }
 
   @Transactional(readOnly = true)
@@ -183,7 +186,7 @@ public class HelperManagementService {
           item.acceptsMinorCallers(),
           supervisor.getId(),
           item.active() ? "COMMITTED" : "REVOKED",
-          clock.instant());
+          java.sql.Timestamp.from(clock.instant()));
       Qualification old =
           qualifications.findByHelperIdAndQualificationCode(helperId, item.code()).orElse(null);
       qualifications.save(
@@ -207,25 +210,17 @@ public class HelperManagementService {
     requireSupervisor();
     validateQualificationCode(qualificationCode);
     Account supervisor = supervisorAccount();
-    Account helper = authorizedHelper(helperId);
-    verifyAffiliation(supervisor, helper);
-    if (helper.getEntityCode() == null) {
-      transactions.executeWithoutResult(
-          status -> {
-            jdbc.update(
-                "INSERT INTO echo.partner_verification_results "
-                    + "(id, helper_id, qualification_code, result_status, recorded_at) "
-                    + "VALUES (?, ?, ?, ?, ?)",
-                UUID.randomUUID(),
-                helperId,
-                qualificationCode,
-                "NOT_VERIFIED",
-                clock.instant());
-            notifyQualificationChange(helperId, supervisor.getId());
-          });
-      return java.util.concurrent.CompletableFuture.completedFuture(
-          new QualificationVerificationOutcome(qualificationCode, "NOT_VERIFIED"));
+    Account helper = accounts.findById(helperId).orElseThrow(MissingPartnerCodeException::new);
+    if (!"HELPER".equals(helper.getRole())
+        || helper.getEntityCode() == null
+        || helper.getEntityCode().isBlank()) {
+      throw new MissingPartnerCodeException();
     }
+    verifyAffiliation(supervisor, helper);
+    var principal = SecurityConfiguration.currentSession();
+    var authentication =
+        org.springframework.security.core.context.SecurityContextHolder.getContext()
+            .getAuthentication();
     CompletionStage<PartnerQualificationProvider.QualificationResult> verification;
     try {
       verification =
@@ -242,40 +237,77 @@ public class HelperManagementService {
     return verification.handle(
         (result, failure) -> {
           boolean verified = failure == null && result != null && result.qualified();
-          transactions.executeWithoutResult(
-              status -> {
-                jdbc.update(
-                    "INSERT INTO echo.partner_verification_results "
-                        + "(id, helper_id, qualification_code, result_status, recorded_at) "
-                        + "VALUES (?, ?, ?, ?, ?)",
-                    UUID.randomUUID(),
-                    helperId,
-                    qualificationCode,
-                    failure != null ? "ERROR" : verified ? "VERIFIED" : "NOT_VERIFIED",
-                    clock.instant());
-                if (verified) {
-                  Qualification previous =
-                      qualifications
-                          .findByHelperIdAndQualificationCode(helperId, qualificationCode)
-                          .orElse(null);
-                  qualifications.save(
-                      new Qualification(
-                          previous == null ? UUID.randomUUID() : previous.getId(),
-                          helperId,
-                          qualificationCode,
-                          true,
-                          true,
-                          previous != null && previous.acceptsMinorCallers(),
-                          clock.instant()));
-                  audit.record(
-                      AuditService.Operation.QUALIFICATION_UPDATE,
-                      AuditService.ResourceType.QUALIFICATION,
-                      UUID.nameUUIDFromBytes(
-                          (helperId + ":" + qualificationCode)
-                              .getBytes(java.nio.charset.StandardCharsets.UTF_8)));
-                }
-                notifyQualificationChange(helperId, supervisor.getId());
-              });
+          var previousContext =
+              org.springframework.security.core.context.SecurityContextHolder.getContext();
+          var callbackContext =
+              org.springframework.security.core.context.SecurityContextHolder.createEmptyContext();
+          callbackContext.setAuthentication(authentication);
+          org.springframework.security.core.context.SecurityContextHolder.setContext(
+              callbackContext);
+          try {
+            transactions.executeWithoutResult(
+                status -> {
+                  var session =
+                      sessions
+                          .findByIdAndRevokedAtIsNullAndExpiresAtAfter(
+                              principal.sessionId(), clock.instant())
+                          .orElseThrow(
+                              () ->
+                                  new org.springframework.security.access.AccessDeniedException(
+                                      "Supervisor session ended"));
+                  if (!session.getAccountId().equals(principal.accountId())
+                      || !"SUPERVISOR".equals(session.getRole())) {
+                    throw new org.springframework.security.access.AccessDeniedException(
+                        "Supervisor session required");
+                  }
+                  Account currentSupervisor = supervisorAccount();
+                  Account currentHelper = authorizedHelper(helperId);
+                  verifyAffiliation(currentSupervisor, currentHelper);
+                  if (!helper.getEntityCode().equals(currentHelper.getEntityCode())) {
+                    throw new org.springframework.security.access.AccessDeniedException(
+                        "Partner affiliation changed");
+                  }
+                  jdbc.update(
+                      "INSERT INTO echo.partner_verification_results "
+                          + "(id, helper_id, qualification_code, result_status, recorded_at) "
+                          + "VALUES (?, ?, ?, ?, ?)",
+                      UUID.randomUUID(),
+                      helperId,
+                      qualificationCode,
+                      failure != null || result == null
+                          ? "ERROR"
+                          : verified ? "VERIFIED" : "NOT_VERIFIED",
+                      java.sql.Timestamp.from(clock.instant()));
+                  if (verified) {
+                    Qualification previous =
+                        qualifications
+                            .findByHelperIdAndQualificationCode(helperId, qualificationCode)
+                            .orElse(null);
+                    qualifications.save(
+                        new Qualification(
+                            previous == null ? UUID.randomUUID() : previous.getId(),
+                            helperId,
+                            qualificationCode,
+                            true,
+                            true,
+                            previous != null && previous.acceptsMinorCallers(),
+                            clock.instant()));
+                    audit.record(
+                        AuditService.Operation.QUALIFICATION_UPDATE,
+                        AuditService.ResourceType.QUALIFICATION,
+                        UUID.nameUUIDFromBytes(
+                            (helperId + ":" + qualificationCode)
+                                .getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+                  }
+                  notifyQualificationChange(helperId, supervisor.getId());
+                });
+          } finally {
+            org.springframework.security.core.context.SecurityContextHolder.setContext(
+                previousContext);
+          }
+          if (failure != null || result == null) {
+            throw new ProviderUnavailableException();
+          }
           return new QualificationVerificationOutcome(
               qualificationCode, verified ? "VERIFIED" : "NOT_VERIFIED");
         });
@@ -289,7 +321,17 @@ public class HelperManagementService {
     verifyAffiliation(supervisor, helper);
     audit.record(
         AuditService.Operation.CONTACT_DISCLOSURE, AuditService.ResourceType.HELPER, helperId);
-    return new HelperContact(helperId, null);
+    if (encryption == null) {
+      throw new IllegalStateException("Profile decryption is unavailable");
+    }
+    String[] identity =
+        new String(
+                encryption.decryptForHandover(
+                    helper.identityEnvelope(), helper.getIdentityDigest(), Purpose.IDENTITY),
+                java.nio.charset.StandardCharsets.UTF_8)
+            .split("\\n", -1);
+    String phone = identity.length >= 7 && !identity[6].isBlank() ? identity[6] : null;
+    return new HelperContact(helperId, phone);
   }
 
   private HelperProfile helperProfile(Account helper) {
@@ -391,6 +433,7 @@ public class HelperManagementService {
   private HelperAvailability response(UUID helperId, List<Availability> slots) {
     List<Qualification> eligible =
         qualifications.findAllByHelperId(helperId).stream()
+            .filter(Qualification::isActive)
             .filter(Qualification::isPartnerVerified)
             .toList();
     return new HelperAvailability(
@@ -443,7 +486,15 @@ public class HelperManagementService {
       String familyName,
       QualificationList qualifications) {}
 
-  public record HelperContact(UUID helperId, String phoneNumber) {}
+  public record HelperContact(
+      UUID helperId,
+      @com.fasterxml.jackson.annotation.JsonInclude(
+              com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+          String phoneNumber) {}
+
+  public static final class MissingPartnerCodeException extends RuntimeException {}
+
+  public static final class ProviderUnavailableException extends RuntimeException {}
 
   private static final class ProfileNotFoundException extends RuntimeException {}
 }

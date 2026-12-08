@@ -68,14 +68,14 @@ export default function HelperManagement() {
       await load();
     } catch {
       setError(
-        'Verifica non completata. Nessuna qualifica è stata modificata.',
+        'Verifica non completata: codice ente mancante, accesso non autorizzato o servizio non disponibile. Nessuna qualifica è stata modificata.',
       );
     } finally {
       setBusy(false);
     }
   }
 
-  async function manualUpdate(helper: HelperProfile) {
+  async function manualUpdate(helper: HelperProfile, active: boolean) {
     const client = getRestClient();
     if (!client || !code.trim()) {
       setError('Inserisci il codice della qualifica da assegnare.');
@@ -96,7 +96,14 @@ export default function HelperManagement() {
                 active: item.active,
                 acceptsMinorCallers: item.acceptsMinorCallers,
               })),
-            { code: code.trim(), active: true, acceptsMinorCallers: false },
+            {
+              code: code.trim(),
+              active,
+              acceptsMinorCallers:
+                helper.qualifications.items.find(
+                  (item) => item.code === code.trim(),
+                )?.acceptsMinorCallers ?? false,
+            },
           ],
         },
         throwOnError: true,
@@ -158,9 +165,21 @@ export default function HelperManagement() {
           <AppButton
             kind="secondary"
             disabled={busy}
-            onPress={() => void manualUpdate(helper)}
+            onPress={() => void manualUpdate(helper, true)}
           >
-            Aggiorna manualmente
+            Assegna qualifica
+          </AppButton>
+          <AppButton
+            kind="secondary"
+            disabled={
+              busy ||
+              !helper.qualifications.items.some(
+                (item) => item.code === code.trim() && item.active,
+              )
+            }
+            onPress={() => void manualUpdate(helper, false)}
+          >
+            Rimuovi qualifica
           </AppButton>
           <Link
             href={{

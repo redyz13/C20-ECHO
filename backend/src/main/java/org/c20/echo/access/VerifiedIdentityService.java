@@ -54,7 +54,12 @@ public class VerifiedIdentityService {
                   verifiedCategory,
                   result.dateOfBirth(),
                   result.givenName(),
-                  result.familyName());
+                  result.familyName(),
+                  result.role() == IdentityProvider.Role.HELPER
+                          && result.phoneNumber() != null
+                          && result.phoneNumber().matches("[0-9+]{1,20}")
+                      ? result.phoneNumber()
+                      : null);
             });
   }
 
@@ -101,7 +106,18 @@ public class VerifiedIdentityService {
       IdentityProvider.AgeCategory ageCategory,
       LocalDate dateOfBirth,
       String givenName,
-      String familyName) {}
+      String familyName,
+      String phoneNumber) {
+    public VerifiedIdentity(
+        String subjectReference,
+        IdentityProvider.Role role,
+        IdentityProvider.AgeCategory ageCategory,
+        LocalDate dateOfBirth,
+        String givenName,
+        String familyName) {
+      this(subjectReference, role, ageCategory, dateOfBirth, givenName, familyName, null);
+    }
+  }
 
   public static final class ProviderVerificationException extends RuntimeException {
     private ProviderVerificationException() {

@@ -34,7 +34,27 @@ public interface IdentityProvider {
       AgeCategory ageCategory,
       LocalDate dateOfBirth,
       String givenName,
-      String familyName) {
+      String familyName,
+      String phoneNumber) {
+    public AuthenticationResult(
+        boolean authenticated,
+        String subjectReference,
+        Role role,
+        AgeCategory ageCategory,
+        LocalDate dateOfBirth,
+        String givenName,
+        String familyName) {
+      this(
+          authenticated,
+          subjectReference,
+          role,
+          ageCategory,
+          dateOfBirth,
+          givenName,
+          familyName,
+          null);
+    }
+
     public AuthenticationResult(
         boolean authenticated,
         String subjectReference,

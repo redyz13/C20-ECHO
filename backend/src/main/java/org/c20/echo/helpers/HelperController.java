@@ -94,6 +94,26 @@ public class HelperController {
         .body(service.showPhone(helperId));
   }
 
+  @org.springframework.web.bind.annotation.ExceptionHandler(
+      HelperManagementService.MissingPartnerCodeException.class)
+  public ResponseEntity<org.c20.echo.config.SecurityConfiguration.ErrorResponse>
+      missingPartnerCode() {
+    return ResponseEntity.badRequest()
+        .body(
+            new org.c20.echo.config.SecurityConfiguration.ErrorResponse(
+                "INVALID_REQUEST", UUID.randomUUID().toString()));
+  }
+
+  @org.springframework.web.bind.annotation.ExceptionHandler(
+      HelperManagementService.ProviderUnavailableException.class)
+  public ResponseEntity<org.c20.echo.config.SecurityConfiguration.ErrorResponse>
+      providerUnavailable() {
+    return ResponseEntity.status(503)
+        .body(
+            new org.c20.echo.config.SecurityConfiguration.ErrorResponse(
+                "PROVIDER_UNAVAILABLE", UUID.randomUUID().toString()));
+  }
+
   public record AvailabilityUpdateRequest(@NotNull List<@Valid Slot> slots) {}
 
   public record QualificationUpdateRequest(@NotNull List<@Valid QualificationAssignment> items) {}

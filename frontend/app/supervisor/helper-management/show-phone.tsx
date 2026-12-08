@@ -61,7 +61,7 @@ export default function ShowPhone() {
       ) : null}
       <Text>
         {phone
-          ? `Telefono: ${phone}`
+          ? `Telefono simulato (non contattabile): ${phone}`
           : 'Nessun numero è disponibile per questo Helper. La richiesta autorizzata è stata registrata.'}
       </Text>
       <AppButton kind="secondary" onPress={() => router.back()}>

@@ -38,7 +38,8 @@ final class MockIdentityProvider implements IdentityProvider {
                 settings.identityAgeCategory(),
                 AuthenticationResult.syntheticBirthDate(settings.identityAgeCategory()),
                 "SimulatedGiven",
-                "SimulatedFamily"),
+                "SimulatedFamily",
+                settings.identityRole() == Role.HELPER ? "0000000000" : null),
         () ->
             new AuthenticationResult(
                 false, "", settings.identityRole(), settings.identityAgeCategory(), null));

@@ -1,5 +1,8 @@
 ALTER TABLE echo.accounts ADD COLUMN entity_code VARCHAR(40);
 ALTER TABLE echo.accounts ALTER COLUMN age_category DROP NOT NULL;
+ALTER TABLE echo.accounts DROP CONSTRAINT accounts_role_check;
+ALTER TABLE echo.accounts ADD CONSTRAINT accounts_role_check
+  CHECK (role IN ('CALLER', 'HELPER', 'SUPERVISOR', 'DELETED'));
 
 CREATE TABLE echo.profiles (
   account_id UUID PRIMARY KEY REFERENCES echo.accounts (id),
