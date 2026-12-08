@@ -23,44 +23,54 @@ public class VerifiedIdentityService {
   }
 
   public CompletionStage<VerifiedIdentity> authenticate() {
-    return identityProvider
-        .authenticate()
-        .thenApply(
-            result -> {
-              if (result == null || !result.authenticated()) {
-                return null;
-              }
-              if (!validIdentityText(result.subjectReference())
-                  || !validIdentityText(result.givenName())
-                  || !validIdentityText(result.familyName())
-                  || result.role() == null
-                  || result.dateOfBirth() == null
-                  || result.dateOfBirth().isAfter(LocalDate.now(clock))) {
-                throw new ProviderVerificationException();
-              }
-              int age = Period.between(result.dateOfBirth(), LocalDate.now(clock)).getYears();
-              IdentityProvider.AgeCategory verifiedCategory =
-                  age < 14
-                      ? IdentityProvider.AgeCategory.UNDER_14
-                      : age < 18
-                          ? IdentityProvider.AgeCategory.MINOR
-                          : IdentityProvider.AgeCategory.ADULT;
-              if (verifiedCategory != result.ageCategory()) {
-                throw new ProviderVerificationException();
-              }
-              return new VerifiedIdentity(
-                  result.subjectReference(),
-                  result.role(),
-                  verifiedCategory,
-                  result.dateOfBirth(),
-                  result.givenName(),
-                  result.familyName(),
-                  result.role() == IdentityProvider.Role.HELPER
-                          && result.phoneNumber() != null
-                          && result.phoneNumber().matches("[0-9+]{1,20}")
-                      ? result.phoneNumber()
-                      : null);
-            });
+    return authenticate(null);
+  }
+
+  public boolean supportsDemoIdentities() {
+    return identityProvider.supportsDemoIdentities();
+  }
+
+  public CompletionStage<VerifiedIdentity> authenticate(String demoIdentity) {
+    CompletionStage<IdentityProvider.AuthenticationResult> authentication =
+        demoIdentity == null
+            ? identityProvider.authenticate()
+            : identityProvider.authenticateDemo(demoIdentity);
+    return authentication.thenApply(
+        result -> {
+          if (result == null || !result.authenticated()) {
+            return null;
+          }
+          if (!validIdentityText(result.subjectReference())
+              || !validIdentityText(result.givenName())
+              || !validIdentityText(result.familyName())
+              || result.role() == null
+              || result.dateOfBirth() == null
+              || result.dateOfBirth().isAfter(LocalDate.now(clock))) {
+            throw new ProviderVerificationException();
+          }
+          int age = Period.between(result.dateOfBirth(), LocalDate.now(clock)).getYears();
+          IdentityProvider.AgeCategory verifiedCategory =
+              age < 14
+                  ? IdentityProvider.AgeCategory.UNDER_14
+                  : age < 18
+                      ? IdentityProvider.AgeCategory.MINOR
+                      : IdentityProvider.AgeCategory.ADULT;
+          if (verifiedCategory != result.ageCategory()) {
+            throw new ProviderVerificationException();
+          }
+          return new VerifiedIdentity(
+              result.subjectReference(),
+              result.role(),
+              verifiedCategory,
+              result.dateOfBirth(),
+              result.givenName(),
+              result.familyName(),
+              result.role() == IdentityProvider.Role.HELPER
+                      && result.phoneNumber() != null
+                      && result.phoneNumber().matches("[0-9+]{1,20}")
+                  ? result.phoneNumber()
+                  : null);
+        });
   }
 
   public CompletionStage<Boolean> verifyParentalAuthorization() {

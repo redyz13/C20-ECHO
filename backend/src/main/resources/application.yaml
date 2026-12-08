@@ -41,3 +41,5 @@ echo:
   client:
     allowed-origins: ${ECHO_CLIENT_ORIGINS:}
     allow-loopback-http: ${ECHO_ALLOW_LOOPBACK_HTTP:false}
+  simulation:
+    demo-identities-enabled: ${ECHO_SIMULATION_DEMO_IDENTITIES_ENABLED:false}

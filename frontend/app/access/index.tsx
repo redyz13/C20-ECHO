@@ -32,6 +32,7 @@ import {
 } from '../../src/auth/sapInstallation';
 
 type DeclaredAgeCategory = OrdinaryAccessRequest['declaredAgeCategory'];
+type AdultDemoIdentity = 'CALLER_ADULT' | 'HELPER_ADULT' | 'SUPERVISOR_ADULT';
 
 function hasApiEndpoint(): boolean {
   const configured: unknown = Constants.expoConfig?.extra?.publicEnvironment;
@@ -73,6 +74,9 @@ export default function AccessInformation() {
     useState<DeclaredAgeCategory | null>(null);
   const [consentAccepted, setConsentAccepted] = useState(false);
   const [entityCode, setEntityCode] = useState('');
+  const [demoIdentitiesEnabled, setDemoIdentitiesEnabled] = useState(false);
+  const [adultDemoIdentity, setAdultDemoIdentity] =
+    useState<AdultDemoIdentity>('CALLER_ADULT');
   const [parentInvolvementProblematic, setParentInvolvementProblematic] =
     useState(false);
   const [noticeVersion, setNoticeVersion] = useState<string>();
@@ -103,7 +107,10 @@ export default function AccessInformation() {
     }
     void getAccessInformation({ client, throwOnError: true })
       .then(({ data }) => {
-        if (active) setNoticeVersion(data.noticeVersion);
+        if (active) {
+          setNoticeVersion(data.noticeVersion);
+          setDemoIdentitiesEnabled(data.demoIdentitiesEnabled === true);
+        }
       })
       .catch(() => {
         if (active) {
@@ -188,6 +195,14 @@ export default function AccessInformation() {
         consentAccepted: true,
         consentVersion: noticeVersion,
         authenticationMethod,
+        ...(demoIdentitiesEnabled
+          ? {
+              demoIdentity:
+                declaredAgeCategory === 'MINOR'
+                  ? 'CALLER_MINOR'
+                  : adultDemoIdentity,
+            }
+          : {}),
         ...(entityCode.trim() ? { entityCode: entityCode.trim() } : {}),
       };
       const { data } = await startOrdinaryAccess({
@@ -328,6 +343,43 @@ export default function AccessInformation() {
           status={consentAccepted ? 'checked' : 'unchecked'}
           onPress={() => setConsentAccepted((accepted) => !accepted)}
         />
+        {demoIdentitiesEnabled && declaredAgeCategory === 'ADULT' ? (
+          <View>
+            <Text variant="titleMedium" style={styles.sectionTitle}>
+              Identità SPID/CIE simulata
+            </Text>
+            <Text variant="bodyMedium" style={styles.copy}>
+              Seleziona un’identità fittizia per la dimostrazione.
+            </Text>
+            <RadioButton.Group
+              value={adultDemoIdentity}
+              onValueChange={(value) =>
+                setAdultDemoIdentity(value as AdultDemoIdentity)
+              }
+            >
+              <RadioButton.Item
+                label="Caller maggiorenne"
+                value="CALLER_ADULT"
+                disabled={busy}
+              />
+              <RadioButton.Item
+                label="Helper"
+                value="HELPER_ADULT"
+                disabled={busy}
+              />
+              <RadioButton.Item
+                label="Supervisor"
+                value="SUPERVISOR_ADULT"
+                disabled={busy}
+              />
+            </RadioButton.Group>
+          </View>
+        ) : null}
+        {demoIdentitiesEnabled && declaredAgeCategory === 'MINOR' ? (
+          <Text variant="bodyMedium" style={styles.copy}>
+            Identità SPID/CIE simulata: Caller minorenne.
+          </Text>
+        ) : null}
         <TextInput
           label="Codice ente per Helper o Supervisor (se applicabile)"
           value={entityCode}

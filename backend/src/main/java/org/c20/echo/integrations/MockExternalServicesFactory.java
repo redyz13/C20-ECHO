@@ -10,6 +10,7 @@ import java.util.concurrent.ThreadFactory;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.Supplier;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.context.properties.bind.DefaultValue;
@@ -25,7 +26,16 @@ public class MockExternalServicesFactory implements ExternalServicesFactory {
 
   public MockExternalServicesFactory(
       SimulationSettings settings, ScheduledExecutorService externalSimulationScheduler) {
-    identityProvider = new MockIdentityProvider(settings, externalSimulationScheduler, inFlight);
+    this(settings, externalSimulationScheduler, false);
+  }
+
+  public MockExternalServicesFactory(
+      SimulationSettings settings,
+      ScheduledExecutorService externalSimulationScheduler,
+      boolean demoIdentitiesEnabled) {
+    identityProvider =
+        new MockIdentityProvider(
+            settings, externalSimulationScheduler, inFlight, demoIdentitiesEnabled);
     partnerQualificationProvider =
         new MockPartnerQualificationProvider(settings, externalSimulationScheduler, inFlight);
     emergencyHandoverProvider =
@@ -154,8 +164,11 @@ public class MockExternalServicesFactory implements ExternalServicesFactory {
 
     @Bean
     ExternalServicesFactory externalServicesFactory(
-        SimulationSettings settings, ScheduledExecutorService externalSimulationScheduler) {
-      return new MockExternalServicesFactory(settings, externalSimulationScheduler);
+        SimulationSettings settings,
+        ScheduledExecutorService externalSimulationScheduler,
+        @Value("${echo.simulation.demo-identities-enabled:false}") boolean demoIdentitiesEnabled) {
+      return new MockExternalServicesFactory(
+          settings, externalSimulationScheduler, demoIdentitiesEnabled);
     }
   }
 

@@ -7,6 +7,14 @@ import java.util.concurrent.CompletionStage;
 public interface IdentityProvider {
   CompletionStage<AuthenticationResult> authenticate();
 
+  default boolean supportsDemoIdentities() {
+    return false;
+  }
+
+  default CompletionStage<AuthenticationResult> authenticateDemo(String identity) {
+    return CompletableFuture.completedFuture(new AuthenticationResult(false, "", null, null));
+  }
+
   CompletionStage<ParentalAuthorizationResult> verifyParentalAuthorization();
 
   // A provider that has not implemented subject-bound verification must not authorize it.

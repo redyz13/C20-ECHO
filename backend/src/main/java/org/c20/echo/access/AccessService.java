@@ -8,6 +8,7 @@ import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.UUID;
@@ -69,6 +70,26 @@ public class AccessService {
       String consentVersion,
       String authenticationMethod,
       String partnerCode) {
+    return startOrdinaryAccess(
+        declaredAgeCategory,
+        consentAccepted,
+        consentVersion,
+        authenticationMethod,
+        partnerCode,
+        null);
+  }
+
+  public boolean supportsDemoIdentities() {
+    return identities.supportsDemoIdentities();
+  }
+
+  public CompletionStage<AccessResult> startOrdinaryAccess(
+      String declaredAgeCategory,
+      boolean consentAccepted,
+      String consentVersion,
+      String authenticationMethod,
+      String partnerCode,
+      String demoIdentity) {
     if (!consentAccepted
         || !NOTICE_VERSION.equals(consentVersion)
         || !("SPID".equals(authenticationMethod) || "CIE".equals(authenticationMethod))) {
@@ -83,8 +104,12 @@ public class AccessService {
       return CompletableFuture.completedFuture(AccessResult.refused());
     }
 
-    return identities
-        .authenticate()
+    if (demoIdentity != null && !identities.supportsDemoIdentities()) {
+      return CompletableFuture.completedFuture(AccessResult.refused());
+    }
+    var authentication =
+        demoIdentity == null ? identities.authenticate() : identities.authenticate(demoIdentity);
+    return authentication
         .thenCompose(
             identity -> {
               if (identity == null) {
@@ -346,7 +371,7 @@ public class AccessService {
               && !("HELPER".equals(account.getRole()) || "SUPERVISOR".equals(account.getRole()))) {
             return AccessResult.refused();
           }
-          Instant now = clock.instant();
+          Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
           UUID sessionId = UUID.randomUUID();
           String token = randomValue();
           String csrfToken = randomValue();
