@@ -21,6 +21,10 @@ export type AccessInformation = {
     ageDeclarationRequired: boolean;
     parentalAuthorizationRequired: boolean;
     noticeVersion: string;
+    /**
+     * Whether the local simulated identity catalogue is enabled.
+     */
+    demoIdentitiesEnabled?: boolean;
 };
 
 export type OrdinaryAccessRequest = {
@@ -32,6 +36,10 @@ export type OrdinaryAccessRequest = {
      * Partner organization code required when the verified identity is a Helper or Supervisor.
      */
     entityCode?: string;
+    /**
+     * Synthetic provider identity; accepted only when the local demo catalogue is enabled.
+     */
+    demoIdentity?: 'CALLER_ADULT' | 'CALLER_MINOR' | 'HELPER_ADULT' | 'SUPERVISOR_ADULT';
 };
 
 export type ParentalAuthorizationRequest = {

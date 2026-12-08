@@ -265,3 +265,61 @@ it('RF_GA_5 - a direct protected leaf with a rejected session never renders its 
     },
   );
 });
+
+it.each([
+  {
+    label: 'Helper',
+    identity: 'HELPER_ADULT',
+    role: 'HELPER',
+    path: '/helper/',
+  },
+  {
+    label: 'Supervisor',
+    identity: 'SUPERVISOR_ADULT',
+    role: 'SUPERVISOR',
+    path: '/supervisor/',
+  },
+] as const)(
+  'demo $label selects a synthetic identity and navigates only after admission',
+  async ({ label, identity, role, path }) => {
+    jest
+      .mocked(getAccessInformation)
+      .mockResolvedValue(
+        result({ ...information, demoIdentitiesEnabled: true }),
+      );
+    const admitted: AccessOutcome = {
+      status: 'AUTHENTICATED',
+      session: { ...session, role, ageCategory: 'ADULT' },
+      accountCreated: false,
+    };
+    jest.mocked(startOrdinaryAccess).mockResolvedValue(result(admitted));
+    await withScreen(<AccessInformation />, async () => {
+      await fireEvent.press(screen.getByText('18 anni o più'));
+      await fireEvent.press(await screen.findByText(label));
+      await fireEvent.changeText(
+        screen.getByLabelText('Codice ente partner'),
+        'ECHO-PARTNER',
+      );
+      await fireEvent.press(
+        screen.getByRole('checkbox', { name: /^Ho letto le informazioni/ }),
+      );
+      expect(router.replace).not.toHaveBeenCalled();
+      await fireEvent.press(
+        screen.getByRole('button', { name: 'Continua con SPID (simulazione)' }),
+      );
+      await waitFor(() => expect(router.replace).toHaveBeenCalledWith(path));
+      expect(startOrdinaryAccess).toHaveBeenCalledWith(
+        expect.objectContaining({
+          body: {
+            declaredAgeCategory: 'ADULT',
+            consentAccepted: true,
+            consentVersion: information.noticeVersion,
+            authenticationMethod: 'SPID',
+            entityCode: 'ECHO-PARTNER',
+            demoIdentity: identity,
+          },
+        }),
+      );
+    });
+  },
+);

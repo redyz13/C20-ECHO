@@ -10,17 +10,22 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.Semaphore;
 
 final class MockIdentityProvider implements IdentityProvider {
+  private static final String DEMO_MINOR_SUBJECT = "echo-demo:caller-minor";
+
   private final MockExternalServicesFactory.SimulationSettings settings;
   private final ScheduledExecutorService scheduler;
   private final Semaphore inFlight;
+  private final boolean demoIdentitiesEnabled;
 
   MockIdentityProvider(
       MockExternalServicesFactory.SimulationSettings settings,
       ScheduledExecutorService scheduler,
-      Semaphore inFlight) {
+      Semaphore inFlight,
+      boolean demoIdentitiesEnabled) {
     this.settings = settings;
     this.scheduler = scheduler;
     this.inFlight = inFlight;
+    this.demoIdentitiesEnabled = demoIdentitiesEnabled;
   }
 
   @Override
@@ -46,6 +51,62 @@ final class MockIdentityProvider implements IdentityProvider {
   }
 
   @Override
+  public boolean supportsDemoIdentities() {
+    return demoIdentitiesEnabled;
+  }
+
+  @Override
+  public CompletionStage<AuthenticationResult> authenticateDemo(String identity) {
+    if (!demoIdentitiesEnabled || identity == null) {
+      return IdentityProvider.super.authenticateDemo(identity);
+    }
+    String subject;
+    Role role;
+    AgeCategory age;
+    switch (identity) {
+      case "CALLER_ADULT" -> {
+        subject = "echo-demo:caller-adult";
+        role = Role.CALLER;
+        age = AgeCategory.ADULT;
+      }
+      case "CALLER_MINOR" -> {
+        subject = DEMO_MINOR_SUBJECT;
+        role = Role.CALLER;
+        age = AgeCategory.MINOR;
+      }
+      case "HELPER_ADULT" -> {
+        subject = "echo-demo:helper-adult";
+        role = Role.HELPER;
+        age = AgeCategory.ADULT;
+      }
+      case "SUPERVISOR_ADULT" -> {
+        subject = "echo-demo:supervisor-adult";
+        role = Role.SUPERVISOR;
+        age = AgeCategory.ADULT;
+      }
+      default -> {
+        return IdentityProvider.super.authenticateDemo(identity);
+      }
+    }
+    return MockExternalServicesFactory.simulate(
+        settings,
+        scheduler,
+        inFlight,
+        settings.identityAuthentication(),
+        () ->
+            new AuthenticationResult(
+                true,
+                subject,
+                role,
+                age,
+                AuthenticationResult.syntheticBirthDate(age),
+                "SimulatedGiven",
+                "SimulatedFamily",
+                role == Role.HELPER ? "0000000000" : null),
+        () -> new AuthenticationResult(false, "", role, age, null));
+  }
+
+  @Override
   public CompletionStage<ParentalAuthorizationResult> verifyParentalAuthorization() {
     return MockExternalServicesFactory.simulate(
         settings,
@@ -60,10 +121,14 @@ final class MockIdentityProvider implements IdentityProvider {
   public CompletionStage<ParentalAuthorizationResult> verifyParentalAuthorization(
       String subjectReference) {
     // The access service passes the digest bound to its single-use pending challenge.
-    // Match only the configured synthetic minor; no real parental identity is verified.
-    if (!subjectDigest(simulatedSubject()).equals(subjectReference)
-        || settings.identityAuthentication() != MockExternalServicesFactory.Outcome.SUCCESS
-        || settings.identityAgeCategory() != AgeCategory.MINOR) {
+    // Match only a configured or enabled demo minor; no real parental identity is verified.
+    boolean configuredMinor =
+        settings.identityAgeCategory() == AgeCategory.MINOR
+            && subjectDigest(simulatedSubject()).equals(subjectReference);
+    boolean demoMinor =
+        demoIdentitiesEnabled && subjectDigest(DEMO_MINOR_SUBJECT).equals(subjectReference);
+    if ((!configuredMinor && !demoMinor)
+        || settings.identityAuthentication() != MockExternalServicesFactory.Outcome.SUCCESS) {
       return CompletableFuture.completedFuture(new ParentalAuthorizationResult(false));
     }
     return verifyParentalAuthorization();

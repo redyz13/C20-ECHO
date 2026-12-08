@@ -69,6 +69,21 @@ public class AccessService {
       String consentVersion,
       String authenticationMethod,
       String partnerCode) {
+    return startOrdinaryAccess(
+        declaredAgeCategory, consentAccepted, consentVersion, authenticationMethod, partnerCode, null);
+  }
+
+  public boolean supportsDemoIdentities() {
+    return identities.supportsDemoIdentities();
+  }
+
+  public CompletionStage<AccessResult> startOrdinaryAccess(
+      String declaredAgeCategory,
+      boolean consentAccepted,
+      String consentVersion,
+      String authenticationMethod,
+      String partnerCode,
+      String demoIdentity) {
     if (!consentAccepted
         || !NOTICE_VERSION.equals(consentVersion)
         || !("SPID".equals(authenticationMethod) || "CIE".equals(authenticationMethod))) {
@@ -83,8 +98,12 @@ public class AccessService {
       return CompletableFuture.completedFuture(AccessResult.refused());
     }
 
-    return identities
-        .authenticate()
+    if (demoIdentity != null && !identities.supportsDemoIdentities()) {
+      return CompletableFuture.completedFuture(AccessResult.refused());
+    }
+    var authentication =
+        demoIdentity == null ? identities.authenticate() : identities.authenticate(demoIdentity);
+    return authentication
         .thenCompose(
             identity -> {
               if (identity == null) {

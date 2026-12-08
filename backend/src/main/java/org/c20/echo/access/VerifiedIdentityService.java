@@ -23,8 +23,19 @@ public class VerifiedIdentityService {
   }
 
   public CompletionStage<VerifiedIdentity> authenticate() {
-    return identityProvider
-        .authenticate()
+    return authenticate(null);
+  }
+
+  public boolean supportsDemoIdentities() {
+    return identityProvider.supportsDemoIdentities();
+  }
+
+  public CompletionStage<VerifiedIdentity> authenticate(String demoIdentity) {
+    CompletionStage<IdentityProvider.AuthenticationResult> authentication =
+        demoIdentity == null
+            ? identityProvider.authenticate()
+            : identityProvider.authenticateDemo(demoIdentity);
+    return authentication
         .thenApply(
             result -> {
               if (result == null || !result.authenticated()) {

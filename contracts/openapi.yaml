@@ -1603,6 +1603,9 @@ components:
         noticeVersion:
           type: string
           maxLength: 40
+        demoIdentitiesEnabled:
+          type: boolean
+          description: Whether the local simulated identity catalogue is enabled.
     OrdinaryAccessRequest:
       type: object
       additionalProperties: false
@@ -1631,6 +1634,10 @@ components:
           maxLength: 40
           pattern: '^[A-Za-z0-9_-]+$'
           description: Partner organization code required when the verified identity is a Helper or Supervisor.
+        demoIdentity:
+          type: string
+          enum: [CALLER_ADULT, CALLER_MINOR, HELPER_ADULT, SUPERVISOR_ADULT]
+          description: Synthetic provider identity; accepted only when the local demo catalogue is enabled.
     ParentalAuthorizationRequest:
       type: object
       additionalProperties: false
