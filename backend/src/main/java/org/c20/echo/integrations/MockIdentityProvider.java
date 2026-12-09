@@ -84,6 +84,11 @@ final class MockIdentityProvider implements IdentityProvider {
         role = Role.SUPERVISOR;
         age = AgeCategory.ADULT;
       }
+      case "SUPERVISOR_ADULT_2" -> {
+        subject = "echo-demo:supervisor-adult-2";
+        role = Role.SUPERVISOR;
+        age = AgeCategory.ADULT;
+      }
       default -> {
         return IdentityProvider.super.authenticateDemo(identity);
       }

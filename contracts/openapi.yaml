@@ -1636,7 +1636,7 @@ components:
           description: Partner organization code required when the verified identity is a Helper or Supervisor.
         demoIdentity:
           type: string
-          enum: [CALLER_ADULT, CALLER_MINOR, HELPER_ADULT, SUPERVISOR_ADULT]
+          enum: [CALLER_ADULT, CALLER_MINOR, HELPER_ADULT, SUPERVISOR_ADULT, SUPERVISOR_ADULT_2]
           description: Synthetic provider identity; accepted only when the local demo catalogue is enabled.
     ParentalAuthorizationRequest:
       type: object
@@ -2056,6 +2056,9 @@ components:
         sapSession:
           type: boolean
           description: Returned only to the assigned Helper to enable eligible SAP misuse reporting.
+        closureAllowed:
+          type: boolean
+          description: False while closure is blocked by a procedure in progress.
         escalationStatus:
           allOf:
             - $ref: '#/components/schemas/EscalationSummary'
@@ -2184,6 +2187,12 @@ components:
           type: string
           format: date-time
           description: UTC timestamp.
+        fallback:
+          type: boolean
+          description: Whether the procedure is managed by the Helper under fallback.
+        handoverStatus:
+          type: string
+          enum: [PENDING, CONFIRMED, ERROR]
     EscalationResolution:
       type: object
       additionalProperties: false

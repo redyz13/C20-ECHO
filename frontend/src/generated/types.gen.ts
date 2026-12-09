@@ -39,7 +39,7 @@ export type OrdinaryAccessRequest = {
     /**
      * Synthetic provider identity; accepted only when the local demo catalogue is enabled.
      */
-    demoIdentity?: 'CALLER_ADULT' | 'CALLER_MINOR' | 'HELPER_ADULT' | 'SUPERVISOR_ADULT';
+    demoIdentity?: 'CALLER_ADULT' | 'CALLER_MINOR' | 'HELPER_ADULT' | 'SUPERVISOR_ADULT' | 'SUPERVISOR_ADULT_2';
 };
 
 export type ParentalAuthorizationRequest = {
@@ -230,6 +230,10 @@ export type SessionView = {
      */
     sapSession?: boolean;
     /**
+     * False while closure is blocked by a procedure in progress.
+     */
+    closureAllowed?: boolean;
+    /**
      * Only returned to the assigned Helper; omitted for Caller.
      */
     escalationStatus?: EscalationSummary;
@@ -290,6 +294,11 @@ export type EscalationSummary = {
      * UTC timestamp.
      */
     updatedAt: string;
+    /**
+     * Whether the procedure is managed by the Helper under fallback.
+     */
+    fallback?: boolean;
+    handoverStatus?: 'PENDING' | 'CONFIRMED' | 'ERROR';
 };
 
 export type EscalationResolution = {
