@@ -144,6 +144,9 @@ C20-ECHO/
 
 ## 📚 Project Documentation
 
+- [User and Installation Manual (Italian, PDF)](docs/sources/C20_E.C.H.O._MUINST.pdf)
+
+
 The software is developed against a versioned requirements and design baseline. The original documents are stored in [`docs/sources/`](docs/sources/), with structured, traceable representations in [`docs/ground-truth/`](docs/ground-truth/).
 
 | Document | Content |
