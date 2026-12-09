@@ -1,11 +1,7 @@
+import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons/static';
 import { router, useNavigation } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import {
-  ScrollView,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-} from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import {
   Dialog,
   Portal,
@@ -15,6 +11,7 @@ import {
 } from 'react-native-paper';
 import { IconBadge } from '../ui/IconBadge';
 import { AppButton } from '../ui/AppButton';
+import { ListeningFootnote, MockupPanel } from '../layouts/MockupSurface';
 import { SessionLayout } from '../layouts/SessionLayout';
 import { HelperEscalation } from '../escalation/HelperEscalation';
 import { EmptyState } from '../ui/EmptyState';
@@ -40,6 +37,8 @@ import {
   type PeerStatus,
 } from '../../src/rtc/listeningPeer';
 import { colors, foundations } from '../../src/design/theme';
+import { mockup } from '../../src/design/mockup';
+import { useViewportWidth } from '../../src/design/useViewportWidth';
 
 type SessionRole = 'caller' | 'guest' | 'helper';
 
@@ -64,8 +63,7 @@ export function SessionMetadataView({
   sessionId?: string;
   role: SessionRole;
 }) {
-  const { width } = useWindowDimensions();
-  const wide = width >= foundations.breakpoints.expanded;
+  const wide = useViewportWidth() >= foundations.breakpoints.expanded;
   const messagesView = useRef<ScrollView>(null);
   const [session, setSession] = useState<SessionView>();
   const [loading, setLoading] = useState(Boolean(sessionId));
@@ -78,6 +76,7 @@ export function SessionMetadataView({
   const [status, setStatus] = useState<PeerStatus>('waiting');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState('');
+  const [elapsed, setElapsed] = useState(0);
   const [sendError, setSendError] = useState(false);
   const [rating, setRating] = useState<number>();
   const [issue, setIssue] = useState<FeedbackSubmission['issue']>('NONE');
@@ -88,6 +87,18 @@ export function SessionMetadataView({
   const feedbackPending = Boolean(session?.feedbackRequired && !submitted);
   const activeId = session?.status === 'ACTIVE' ? session.sessionId : undefined;
   const channel = session?.channel;
+  const startedAt = session?.startedAt;
+
+  useEffect(() => {
+    if (!activeId || channel !== 'AUDIO' || !startedAt) return;
+    const start = Date.parse(startedAt);
+    if (!Number.isFinite(start)) return;
+    const update = () =>
+      setElapsed(Math.max(0, Math.floor((Date.now() - start) / 1000)));
+    update();
+    const timer = setInterval(update, 1000);
+    return () => clearInterval(timer);
+  }, [activeId, channel, startedAt]);
 
   useEffect(() => {
     if (!sessionId) return;
@@ -179,7 +190,7 @@ export function SessionMetadataView({
     try {
       const client = await sessionClient();
       const path = { sessionId: session.sessionId };
-      await terminateSession({ client, path });
+      await terminateSession({ client, path, throwOnError: true });
       const { data } = await getSession({ client, path, throwOnError: true });
       setSession(data);
     } catch (failure) {
@@ -205,6 +216,7 @@ export function SessionMetadataView({
         client: await sessionClient(),
         path: { sessionId: session.sessionId },
         body: { rating, issue },
+        throwOnError: true,
       });
       setSubmitted(true);
     } catch {
@@ -222,6 +234,7 @@ export function SessionMetadataView({
       await reportSapAbuse({
         client: await sessionClient(),
         body: { sessionId: session.sessionId, category: 'SUSPECTED_MISUSE' },
+        throwOnError: true,
       });
       setReported(true);
     } catch {
@@ -252,119 +265,148 @@ export function SessionMetadataView({
   const showContext = Boolean(
     error || session.closureAllowed === false || session.escalationStatus,
   );
-  const channelTitle =
-    session.channel === 'CHAT' ? 'Chat di ascolto' : 'Chiamata di ascolto';
+  const channelTitle = voice ? 'Chiamata di ascolto' : 'Chat di ascolto';
+  const duration = [Math.floor(elapsed / 60), elapsed % 60]
+    .map((part) => String(part).padStart(2, '0'))
+    .join(':');
+  const endAction = (
+    <AppButton
+      kind={voice ? 'critical' : 'secondary'}
+      icon={voice ? 'phone-hangup' : undefined}
+      accessibilityLabel="Termina sessione"
+      disabled={busy || session.closureAllowed === false}
+      onPress={() => setConfirm(true)}
+    >
+      {voice ? 'Termina sessione' : 'Termina chat'}
+    </AppButton>
+  );
+
+  const showSapReport = role === 'helper' && session.sapSession && !reported;
+  const summary = (
+    <MockupPanel
+      light
+      title="Riepilogo sessione"
+      icon={voice ? 'microphone-outline' : 'message-text-outline'}
+    >
+      <Text variant="titleMedium" style={styles.peer}>
+        {session.peerNickname}
+      </Text>
+      <Text style={styles.muted}>{channelTitle}</Text>
+      <Text style={styles.muted}>
+        Inizio {new Date(session.startedAt).toLocaleString('it-IT')}
+      </Text>
+    </MockupPanel>
+  );
+
+  function returnHome() {
+    router.replace(
+      role === 'guest' ? '/guest' : role === 'caller' ? '/caller' : '/helper',
+    );
+  }
 
   return (
     <SessionLayout
+      footer={activeId ? <ListeningFootnote /> : undefined}
       header={
-        <View style={styles.heading}>
-          <IconBadge
-            icon={voice ? 'microphone-outline' : 'account-outline'}
-            size={44}
-          />
-          <View style={styles.identity}>
+        activeId ? (
+          <View style={styles.connection}>
+            <View style={[styles.dot, connected && styles.on]} aria-hidden />
             <Text
-              accessibilityRole="header"
-              variant="titleLarge"
-              numberOfLines={2}
+              accessibilityLiveRegion="polite"
+              style={connected ? styles.online : styles.muted}
+              variant="labelMedium"
             >
-              {session.peerNickname}
+              {voice && !started
+                ? 'Il microfono è spento'
+                : connectionLabel[status]}
             </Text>
-            <Text style={styles.muted} variant="bodySmall">
-              {channelTitle}
-            </Text>
-            {role === 'helper' && session.callerIsMinor ? (
-              <Text style={styles.muted} variant="bodySmall">
-                Caller minorenne
-              </Text>
-            ) : null}
           </View>
-          {activeId ? (
-            <AppButton
-              kind="secondary"
-              disabled={busy || session.closureAllowed === false}
-              onPress={() => setConfirm(true)}
-            >
-              Termina sessione
-            </AppButton>
-          ) : null}
-        </View>
+        ) : null
       }
       actionRegion={
-        activeId && role === 'helper' ? (
-          <AppButton
-            kind="critical"
-            icon="shield-alert-outline"
-            disabled={busy || session.closureAllowed === false}
-            onPress={() => void escalate()}
-          >
-            Safe Escalation
-          </AppButton>
+        activeId && (voice || role === 'helper') ? (
+          <>
+            {voice && !started ? (
+              <AppButton
+                icon="microphone-outline"
+                onPress={() => {
+                  setMediaError(undefined);
+                  setStarted(true);
+                }}
+              >
+                Attiva microfono
+              </AppButton>
+            ) : null}
+            {voice && audioBlocked ? (
+              <AppButton
+                icon="volume-high"
+                onPress={() =>
+                  void peer.current
+                    ?.playAudio()
+                    .catch(() => setAudioBlocked(true))
+                }
+              >
+                Ascolta l’audio
+              </AppButton>
+            ) : null}
+            {voice ? endAction : null}
+            {role === 'helper' ? (
+              <AppButton
+                kind="critical"
+                icon="shield-alert-outline"
+                disabled={busy || session.closureAllowed === false}
+                onPress={() => void escalate()}
+              >
+                Safe Escalation
+              </AppButton>
+            ) : null}
+          </>
         ) : undefined
       }
     >
       {activeId ? (
         <View style={[styles.active, wide && styles.activeWide]}>
-          <ScrollView
-            style={[
-              styles.context,
-              wide ? styles.contextWide : !showContext && styles.contextHidden,
-            ]}
-            contentContainerStyle={styles.contextContent}
-            keyboardShouldPersistTaps="handled"
+          <View
+            style={[styles.communication, voice && styles.voiceCommunication]}
           >
-            {error ? (
-              <StatusBanner title="Sessione" message={error} tone="error" />
-            ) : null}
-            {session.closureAllowed === false ? (
-              <Text style={styles.notice} accessibilityLiveRegion="polite">
-                Chiusura della sessione sospesa.
-              </Text>
-            ) : null}
-            {session.escalationStatus ? (
-              <HelperEscalation
-                key={session.escalationStatus.escalationId}
-                escalation={session.escalationStatus}
-              />
-            ) : null}
-            {wide ? (
-              <>
-                <Text accessibilityRole="header" variant="titleMedium">
-                  Durante l’ascolto
-                </Text>
-                <Text style={styles.muted}>
-                  Tu e l’altra persona usate uno pseudonimo. I contenuti della
-                  conversazione non vengono conservati in modo permanente.
-                </Text>
-              </>
-            ) : null}
-          </ScrollView>
-          <View style={styles.communication}>
-            <View style={styles.connection}>
-              <View style={[styles.dot, connected && styles.on]} />
-              <Text
-                accessibilityLiveRegion="polite"
-                style={connected ? styles.online : styles.muted}
-                variant="labelMedium"
-              >
-                {voice && !started
-                  ? 'Il microfono è spento'
-                  : connectionLabel[status]}
-              </Text>
-            </View>
             {voice ? (
               <ScrollView
                 contentContainerStyle={styles.voice}
                 keyboardShouldPersistTaps="handled"
               >
-                <IconBadge
-                  icon={started ? 'microphone-outline' : 'microphone-off'}
-                  size={64}
-                />
-                <Text variant="headlineSmall">{channelTitle}</Text>
+                <View
+                  style={[styles.avatar, wide && styles.avatarWide]}
+                  aria-hidden
+                >
+                  <MaterialDesignIcons
+                    name="account"
+                    size={wide ? 148 : 100}
+                    color={mockup.rail}
+                  />
+                </View>
+                <Text
+                  accessibilityRole="header"
+                  variant={wide ? 'headlineLarge' : 'headlineSmall'}
+                  style={styles.peer}
+                >
+                  {session.peerNickname}
+                </Text>
+                <Text variant="bodyMedium" style={styles.muted}>
+                  {channelTitle}
+                </Text>
+                {role === 'helper' && session.callerIsMinor ? (
+                  <Text style={styles.muted}>Caller minorenne</Text>
+                ) : null}
+                {startedAt ? (
+                  <Text
+                    accessibilityLabel={`Durata sessione ${duration}`}
+                    style={styles.duration}
+                  >
+                    {duration}
+                  </Text>
+                ) : null}
                 {!started ? (
-                  <Text style={styles.muted}>
+                  <Text style={styles.voiceNote}>
                     Consenti l’accesso al microfono per parlare.
                   </Text>
                 ) : null}
@@ -373,31 +415,46 @@ export function SessionMetadataView({
                     {mediaError}
                   </Text>
                 ) : null}
-                {!started ? (
-                  <AppButton
-                    icon="microphone-outline"
-                    onPress={() => {
-                      setMediaError(undefined);
-                      setStarted(true);
-                    }}
-                  >
-                    Attiva microfono
-                  </AppButton>
-                ) : null}
-                {audioBlocked ? (
-                  <AppButton
-                    onPress={() =>
-                      void peer.current
-                        ?.playAudio()
-                        .catch(() => setAudioBlocked(true))
-                    }
-                  >
-                    Ascolta l’audio
-                  </AppButton>
-                ) : null}
               </ScrollView>
             ) : (
               <>
+                <View style={styles.chatHeading}>
+                  <View style={styles.chatIdentity}>
+                    <Text
+                      accessibilityRole="header"
+                      variant="titleLarge"
+                      style={styles.peer}
+                    >
+                      Chat
+                    </Text>
+                    <Text style={styles.muted} variant="bodySmall">
+                      {session.peerNickname}
+                    </Text>
+                    {role === 'helper' && session.callerIsMinor ? (
+                      <Text style={styles.muted} variant="bodySmall">
+                        Caller minorenne
+                      </Text>
+                    ) : null}
+                  </View>
+                  {endAction}
+                </View>
+                <View style={styles.privacy}>
+                  <MaterialDesignIcons
+                    name="shield-outline"
+                    size={20}
+                    color={mockup.rail}
+                    aria-hidden
+                  />
+                  <Text variant="bodySmall" style={styles.privacyCopy}>
+                    In chat usi uno pseudonimo. I messaggi non vengono
+                    conservati in modo permanente.
+                  </Text>
+                </View>
+                {mediaError ? (
+                  <Text accessibilityRole="alert" style={styles.sendError}>
+                    {mediaError}
+                  </Text>
+                ) : null}
                 <ScrollView
                   ref={messagesView}
                   style={styles.chat}
@@ -422,10 +479,19 @@ export function SessionMetadataView({
                         key={message.id}
                         style={[styles.message, message.own && styles.own]}
                       >
-                        <Text variant="labelMedium" style={styles.author}>
+                        <Text
+                          variant="labelMedium"
+                          style={message.own ? styles.ownText : styles.author}
+                        >
                           {message.own ? 'Tu' : session.peerNickname}
                         </Text>
-                        <Text selectable variant="bodyMedium">
+                        <Text
+                          selectable
+                          variant="bodyMedium"
+                          style={
+                            message.own ? styles.ownText : styles.messageText
+                          }
+                        >
                           {message.text}
                         </Text>
                       </View>
@@ -443,15 +509,16 @@ export function SessionMetadataView({
                     style={styles.input}
                   />
                   <AppButton
+                    icon="send-outline"
+                    size="compact"
+                    accessibilityLabel="Invia"
                     disabled={!draft.trim() || !connected}
                     onPress={() => {
                       const sent = peer.current?.send(draft);
                       setSendError(!sent);
                       if (sent) setDraft('');
                     }}
-                  >
-                    Invia
-                  </AppButton>
+                  />
                 </View>
                 {sendError ? (
                   <Text accessibilityRole="alert" style={styles.sendError}>
@@ -461,10 +528,35 @@ export function SessionMetadataView({
               </>
             )}
           </View>
+          {showContext ? (
+            <ScrollView
+              style={[styles.context, wide && styles.contextWide]}
+              contentContainerStyle={styles.contextContent}
+              keyboardShouldPersistTaps="handled"
+            >
+              {error ? (
+                <StatusBanner title="Sessione" message={error} tone="error" />
+              ) : null}
+              {session.closureAllowed === false ? (
+                <Text style={styles.notice} accessibilityLiveRegion="polite">
+                  Chiusura della sessione sospesa.
+                </Text>
+              ) : null}
+              {session.escalationStatus ? (
+                <HelperEscalation
+                  key={session.escalationStatus.escalationId}
+                  escalation={session.escalationStatus}
+                />
+              ) : null}
+            </ScrollView>
+          ) : null}
         </View>
       ) : (
         <ScrollView
-          contentContainerStyle={styles.ended}
+          contentContainerStyle={[
+            styles.ended,
+            showSapReport && wide && styles.endedWide,
+          ]}
           keyboardShouldPersistTaps="handled"
         >
           {error ? (
@@ -475,9 +567,58 @@ export function SessionMetadataView({
               ? 'Connessione scaduta'
               : 'Sessione terminata'}
           </Text>
-          {feedbackPending ? (
+          {showSapReport ? (
             <>
-              <Text variant="titleMedium">Com’è andata la sessione?</Text>
+              <Text
+                accessibilityRole="header"
+                variant={wide ? 'headlineLarge' : 'headlineSmall'}
+                style={styles.peer}
+              >
+                Report Safe Access Path
+              </Text>
+              <View
+                style={[styles.reportColumns, wide && styles.reportColumnsWide]}
+              >
+                <View
+                  style={[styles.reportColumn, wide && styles.summaryColumn]}
+                >
+                  {summary}
+                </View>
+                <View
+                  style={[styles.reportColumn, wide && styles.mainReportColumn]}
+                >
+                  <MockupPanel
+                    title="Segnalazione SAP"
+                    icon="shield-alert-outline"
+                  >
+                    <Text>
+                      Hai rilevato un possibile uso improprio del Safe Access
+                      Path durante la sessione?
+                    </Text>
+                    <View style={styles.rating}>
+                      <AppButton
+                        disabled={busy}
+                        onPress={() => void reportMisuse()}
+                      >
+                        Segnala uso improprio del SAP
+                      </AppButton>
+                      <AppButton
+                        kind="secondary"
+                        disabled={busy}
+                        onPress={returnHome}
+                      >
+                        Nessun abuso rilevato
+                      </AppButton>
+                    </View>
+                  </MockupPanel>
+                </View>
+              </View>
+            </>
+          ) : (
+            summary
+          )}
+          {feedbackPending ? (
+            <MockupPanel title="Com’è andata la sessione?">
               <Text>Il feedback è obbligatorio ed è anonimo.</Text>
               <View
                 accessibilityLabel="Valutazione da 1 a 5"
@@ -513,7 +654,7 @@ export function SessionMetadataView({
               <AppButton disabled={busy} onPress={() => void sendFeedback()}>
                 Invia feedback
               </AppButton>
-            </>
+            </MockupPanel>
           ) : (
             <>
               {submitted ? (
@@ -526,28 +667,9 @@ export function SessionMetadataView({
                   Segnalazione inviata.
                 </Text>
               ) : null}
-              {role === 'helper' && session.sapSession && !reported ? (
-                <AppButton
-                  kind="secondary"
-                  disabled={busy}
-                  onPress={() => void reportMisuse()}
-                >
-                  Segnala uso improprio del SAP
-                </AppButton>
+              {!showSapReport ? (
+                <AppButton onPress={returnHome}>Torna alla home</AppButton>
               ) : null}
-              <AppButton
-                onPress={() =>
-                  router.replace(
-                    role === 'guest'
-                      ? '/guest'
-                      : role === 'caller'
-                        ? '/caller'
-                        : '/helper',
-                  )
-                }
-              >
-                Torna alla home
-              </AppButton>
             </>
           )}
         </ScrollView>
@@ -570,105 +692,136 @@ export function SessionMetadataView({
 }
 
 const styles = StyleSheet.create({
-  heading: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: foundations.space.s,
-  },
-  identity: { flex: 1, minWidth: 0 },
-  active: { flex: 1, minHeight: 0 },
-  activeWide: { flexDirection: 'row-reverse' },
+  active: { flex: 1, minHeight: 0, gap: foundations.space.m },
+  activeWide: { flexDirection: 'row' },
   context: {
     flexGrow: 0,
     flexShrink: 1,
     maxHeight: '37%',
-    backgroundColor: colors.softSurface,
-    borderBottomWidth: 1,
-    borderColor: colors.hairline,
+    borderRadius: foundations.radius.large,
+    backgroundColor: mockup.panel,
   },
-  contextHidden: { display: 'none' },
   contextWide: {
-    width: '30%',
-    maxWidth: 330,
+    width: '33%',
+    maxWidth: 390,
     maxHeight: '100%',
     flexShrink: 0,
-    borderLeftWidth: 1,
-    borderBottomWidth: 0,
   },
-  contextContent: { padding: foundations.space.m, gap: foundations.space.m },
+  contextContent: { gap: foundations.space.m },
   communication: {
     flex: 1,
     minHeight: 0,
     minWidth: 0,
-    backgroundColor: colors.softSurface,
+    backgroundColor: mockup.panel,
+    borderRadius: foundations.radius.large,
+    overflow: 'hidden',
   },
+  voiceCommunication: { backgroundColor: 'transparent' },
   connection: {
     flexDirection: 'row',
     gap: foundations.space.s,
-    paddingVertical: foundations.space.s,
-    paddingHorizontal: foundations.space.l,
     alignItems: 'center',
-    borderBottomWidth: 1,
-    borderColor: colors.hairline,
-    backgroundColor: colors.surface,
+    maxWidth: '100%',
+    paddingVertical: foundations.space.s,
+    paddingHorizontal: foundations.space.m,
+    backgroundColor: mockup.lavender,
+    borderColor: mockup.lavender,
+    borderWidth: 1,
+    borderRadius: 24,
   },
   dot: {
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: colors.controlBorder,
+    backgroundColor: mockup.outline,
   },
   on: { backgroundColor: colors.success },
-  online: { color: colors.success },
-  muted: { color: colors.mutedText },
+  online: { color: colors.success, flexShrink: 1 },
+  muted: { color: mockup.subdued, flexShrink: 1 },
   voice: {
     flexGrow: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    padding: foundations.space.xl,
+    padding: foundations.space.l,
     gap: foundations.space.m,
   },
+  avatar: {
+    width: 200,
+    maxWidth: '100%',
+    aspectRatio: 1,
+    borderRadius: 140,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: mockup.selected,
+  },
+  avatarWide: { width: 280 },
+  peer: { color: mockup.rail, fontWeight: '700' },
+  duration: {
+    color: mockup.rail,
+    backgroundColor: mockup.lavender,
+    paddingHorizontal: foundations.space.m,
+    paddingVertical: foundations.space.xs,
+    borderRadius: 24,
+  },
+  voiceNote: { color: mockup.subdued, textAlign: 'center' },
+  chatHeading: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: foundations.space.s,
+    paddingHorizontal: foundations.space.m,
+    paddingVertical: foundations.space.s,
+    backgroundColor: mockup.wash,
+  },
+  chatIdentity: { flex: 1, minWidth: 104 },
+  privacy: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: foundations.space.s,
+    paddingHorizontal: foundations.space.m,
+    paddingVertical: foundations.space.s,
+    backgroundColor: mockup.lavender,
+  },
+  privacyCopy: { flex: 1, minWidth: 0, color: mockup.ink },
   empty: {
     alignItems: 'center',
     justifyContent: 'center',
     flexGrow: 1,
     gap: foundations.space.s,
-    padding: foundations.space.l,
+    padding: foundations.space.m,
   },
   chat: { flex: 1, minHeight: 0 },
   messages: {
     flexGrow: 1,
-    padding: foundations.space.l,
+    padding: foundations.space.m,
     gap: foundations.space.m,
-    justifyContent: 'flex-end',
   },
   message: {
     alignSelf: 'flex-start',
     maxWidth: '80%',
     paddingHorizontal: foundations.space.m,
     paddingVertical: foundations.space.s,
-    borderRadius: foundations.radius.card,
-    backgroundColor: colors.surface,
-    borderWidth: 1,
-    borderColor: colors.hairline,
+    borderRadius: foundations.radius.large,
+    borderBottomLeftRadius: foundations.radius.input,
+    backgroundColor: mockup.incoming,
   },
   own: {
     alignSelf: 'flex-end',
-    backgroundColor: colors.tint,
-    borderColor: colors.tint,
+    borderBottomLeftRadius: foundations.radius.large,
+    borderBottomRightRadius: foundations.radius.input,
+    backgroundColor: mockup.outgoing,
   },
-  author: { color: colors.primary },
+  ownText: { color: colors.surface },
+  messageText: { color: mockup.ink },
+  author: { color: mockup.rail },
   composer: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: foundations.space.s,
     padding: foundations.space.m,
-    backgroundColor: colors.surface,
-    borderTopWidth: 1,
-    borderColor: colors.hairline,
   },
   input: { flex: 1, minWidth: 0, backgroundColor: colors.surface },
-  notice: { color: colors.warning },
+  notice: { color: colors.warning, padding: foundations.space.s },
   sendError: {
     color: colors.danger,
     paddingHorizontal: foundations.space.m,
@@ -676,10 +829,16 @@ const styles = StyleSheet.create({
   },
   ended: {
     width: '100%',
-    maxWidth: 620,
+    maxWidth: 746,
     alignSelf: 'center',
-    padding: foundations.space.xl,
+    paddingVertical: foundations.space.l,
     gap: foundations.space.m,
   },
+  endedWide: { maxWidth: 1050 },
+  reportColumns: { gap: foundations.space.l },
+  reportColumnsWide: { flexDirection: 'row-reverse', alignItems: 'flex-start' },
+  reportColumn: { minWidth: 0 },
+  summaryColumn: { flex: 1 },
+  mainReportColumn: { flex: 2 },
   rating: { flexDirection: 'row', flexWrap: 'wrap', gap: foundations.space.s },
 });

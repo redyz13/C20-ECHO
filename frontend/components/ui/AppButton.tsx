@@ -9,6 +9,7 @@ import {
 import { Pressable, StyleSheet, View } from 'react-native';
 import { ActivityIndicator, Text } from 'react-native-paper';
 import { colors, foundations } from '../../src/design/theme';
+import { mockup } from '../../src/design/mockup';
 import type { EchoIcon } from './IconBadge';
 
 type ButtonProps = ComponentProps<typeof Pressable>;
@@ -28,6 +29,7 @@ type AppButtonProps = PropsWithChildren<
     kind?: 'primary' | 'secondary' | 'critical' | 'text' | 'destructive';
     icon?: EchoIcon;
     loading?: boolean;
+    inverted?: boolean;
     size?: 'regular' | 'compact';
   }
 >;
@@ -43,6 +45,7 @@ export const AppButton = forwardRef<
     style,
     icon,
     loading = false,
+    inverted = false,
     disabled,
     onFocus,
     onBlur,
@@ -57,13 +60,15 @@ export const AppButton = forwardRef<
   const filled = kind === 'primary' || critical;
   const danger = critical || kind === 'destructive';
   const displayedIcon = icon ?? (critical ? 'alert-circle' : undefined);
-  const ink = unavailable
-    ? colors.mutedText
-    : filled
-      ? colors.surface
-      : danger
-        ? colors.danger
-        : colors.primary;
+  const ink = inverted
+    ? colors.surface
+    : unavailable
+      ? colors.mutedText
+      : filled
+        ? colors.surface
+        : danger
+          ? colors.danger
+          : colors.primary;
 
   return (
     <Pressable
@@ -102,12 +107,18 @@ export const AppButton = forwardRef<
             size === 'compact' && styles.compact,
             kind === 'primary' && styles.primary,
             critical && styles.critical,
-            kind === 'secondary' && styles.secondary,
-            !unavailable && !filled && (hovered || pressed) && styles.tint,
+            kind === 'secondary' &&
+              (inverted ? styles.secondaryInverted : styles.secondary),
+            !unavailable &&
+              !filled &&
+              (hovered || pressed) &&
+              (inverted ? styles.tintInverted : styles.tint),
             !unavailable && filled && (hovered || pressed) && styles.emphasis,
             !unavailable && pressed && styles.pressed,
-            unavailable && styles.disabled,
+            unavailable &&
+              (inverted ? styles.disabledInverted : styles.disabled),
             focused && !unavailable && styles.focused,
+            focused && inverted && styles.focusedInverted,
           ]}
         >
           {loading ? (
@@ -154,7 +165,11 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
   },
   compact: { minHeight: 34, paddingVertical: 5, paddingHorizontal: 10 },
-  primary: { backgroundColor: colors.primary },
+  primary: { backgroundColor: mockup.rail },
+  tintInverted: { backgroundColor: mockup.railSelected },
+  secondaryInverted: { borderColor: colors.surface },
+  disabledInverted: { opacity: 0.55 },
+  focusedInverted: { outlineColor: colors.surface },
   critical: { backgroundColor: colors.danger },
   secondary: {
     borderColor: colors.controlBorder,

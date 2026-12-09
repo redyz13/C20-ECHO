@@ -13,6 +13,8 @@ import { useViewportWidth } from '../../src/design/useViewportWidth';
 import { Text } from 'react-native-paper';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import brandMark from '../../assets/logo_echo.png';
+import { mockup } from '../../src/design/mockup';
+import { MockupBackdrop } from './MockupSurface';
 import { colors, foundations } from '../../src/design/theme';
 import { AppButton } from '../ui/AppButton';
 
@@ -32,6 +34,7 @@ export function PublicLayout({
   const compact = width < foundations.breakpoints.medium;
   return (
     <SafeAreaView style={styles.viewport}>
+      <MockupBackdrop compact={compact} />
       <View style={styles.header}>
         <View style={[styles.headerInner, compact && styles.compact]}>
           {navigationLocked ? (
@@ -42,7 +45,9 @@ export function PublicLayout({
                 style={styles.brandMark}
                 accessible={false}
               />
-              <Text variant="titleLarge">E.C.H.O.</Text>
+              <Text variant="titleLarge" style={styles.brandText}>
+                E.C.H.O.
+              </Text>
             </View>
           ) : (
             <Link href="/" asChild>
@@ -61,6 +66,7 @@ export function PublicLayout({
                 <Text
                   accessibilityRole={section === 'home' ? 'header' : undefined}
                   variant="titleLarge"
+                  style={styles.brandText}
                 >
                   E.C.H.O.
                 </Text>
@@ -80,7 +86,10 @@ export function PublicLayout({
                   style={styles.navigationLink}
                 >
                   <Text
-                    style={section === 'guide' ? styles.current : undefined}
+                    style={[
+                      styles.brandText,
+                      section === 'guide' && styles.current,
+                    ]}
                   >
                     Guida
                   </Text>
@@ -88,7 +97,9 @@ export function PublicLayout({
               </Link>
               {section !== 'access' ? (
                 <Link href="/access/" asChild>
-                  <AppButton kind="secondary">Accedi</AppButton>
+                  <AppButton kind="secondary" inverted>
+                    Accedi
+                  </AppButton>
                 </Link>
               ) : null}
             </View>
@@ -153,12 +164,8 @@ function PublicFooter({ compact }: { compact: boolean }) {
 }
 
 const styles = StyleSheet.create({
-  viewport: { flex: 1, backgroundColor: colors.softSurface },
-  header: {
-    backgroundColor: colors.surface,
-    borderBottomWidth: 1,
-    borderColor: colors.hairline,
-  },
+  viewport: { flex: 1, backgroundColor: mockup.canvas },
+  header: { backgroundColor: mockup.rail },
   headerInner: {
     width: '100%',
     maxWidth: 1344,
@@ -169,6 +176,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: foundations.space.s,
+    flexWrap: 'wrap',
   },
   compact: { paddingHorizontal: foundations.space.l },
   brand: {
@@ -177,6 +185,7 @@ const styles = StyleSheet.create({
     minHeight: 48,
     gap: foundations.space.s,
   },
+  brandText: { color: colors.surface },
   brandMark: { width: 36, height: 36 },
   links: {
     flexDirection: 'row',
@@ -189,7 +198,7 @@ const styles = StyleSheet.create({
     minWidth: 48,
     justifyContent: 'center',
   },
-  current: { color: colors.primary, textDecorationLine: 'underline' },
+  current: { textDecorationLine: 'underline' },
   scroll: { flex: 1, minHeight: 0 },
   scrollContent: { flexGrow: 1 },
   main: { flexGrow: 1, width: '100%', maxWidth: 1344, alignSelf: 'center' },

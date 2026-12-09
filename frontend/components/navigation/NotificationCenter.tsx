@@ -21,7 +21,13 @@ const messages: Record<Notification['type'], string> = {
   QUALIFICATION_UPDATE: 'Aggiornamento delle qualifiche',
 };
 
-export function NotificationCenter({ sessionId }: { sessionId: string }) {
+export function NotificationCenter({
+  sessionId,
+  chrome = false,
+}: {
+  sessionId: string;
+  chrome?: boolean;
+}) {
   const [visible, setVisible] = useState(false);
   const notifications = useQuery({
     queryKey: ['my-notifications', sessionId],
@@ -44,11 +50,12 @@ export function NotificationCenter({ sessionId }: { sessionId: string }) {
   return (
     <>
       <AppButton
-        kind="text"
         icon="bell-outline"
+        accessibilityLabel="Notifiche"
+        kind={chrome ? 'secondary' : 'text'}
         onPress={() => setVisible(true)}
       >
-        Notifiche
+        {chrome ? null : 'Notifiche'}
       </AppButton>
       <Portal>
         <Dialog

@@ -1,127 +1,110 @@
-import { Link, useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
-import { ActionCard } from '../../components/layouts/ActionCard';
-import {
-  AppPage,
-  PageHeading,
-  SectionHeading,
-  layoutStyles,
-} from '../../components/layouts/AppPage';
-import { AppButton } from '../../components/ui/AppButton';
-import { AppCard } from '../../components/ui/AppCard';
+import { Link } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons/static';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { Text } from 'react-native-paper';
+import { AppPage } from '../../components/layouts/AppPage';
+import { ListeningFootnote } from '../../components/layouts/MockupSurface';
+import { ListeningRequestFlow } from '../../components/listening/ListeningRequestFlow';
+import { IconBadge } from '../../components/ui/IconBadge';
 import { getRestClient } from '../../src/api/client';
 import { readSessionCredential } from '../../src/auth/session';
-import { getCurrentListeningRequest } from '../../src/generated/sdk.gen';
-import type { ListeningRequestStatus } from '../../src/generated/types.gen';
+import { getMyProfile } from '../../src/generated/sdk.gen';
+import { mockup } from '../../src/design/mockup';
 import { foundations } from '../../src/design/theme';
+import { useViewportWidth } from '../../src/design/useViewportWidth';
 
 export default function CallerDashboard() {
-  const { width } = useWindowDimensions();
-  const wide = width >= foundations.breakpoints.expanded;
-  const [request, setRequest] = useState<ListeningRequestStatus>();
-
-  useFocusEffect(
-    useCallback(() => {
-      let active = true;
-      async function load() {
-        const client = getRestClient(await readSessionCredential());
+  const desktop = useViewportWidth() >= foundations.breakpoints.expanded;
+  const [nickname, setNickname] = useState<string>();
+  useEffect(() => {
+    let active = true;
+    void readSessionCredential()
+      .then(async (credential) => {
+        const client = getRestClient(credential);
         if (!client) return;
-        try {
-          const { data } = await getCurrentListeningRequest({
-            client,
-            throwOnError: true,
-          });
-          if (active) setRequest(data);
-        } catch {
-          if (active) setRequest(undefined);
-        }
-      }
-      void load();
-      return () => {
-        active = false;
-      };
-    }, []),
-  );
-
-  const destination = request?.sessionId
-    ? {
-        pathname: '/caller/session/' as const,
-        params: { sessionId: request.sessionId },
-      }
-    : ('/caller/request/' as const);
-  const feedback = request?.status === 'AWAITING_FEEDBACK';
-
-  const heading = feedback
-    ? 'Lascia un feedback'
-    : request?.sessionId
-      ? 'Ascolto in corso'
-      : request
-        ? 'Richiesta di ascolto'
-        : 'Parliamone';
+        const { data } = await getMyProfile({ client, throwOnError: true });
+        if (active) setNickname(data.displayNickname);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
 
   return (
-    <AppPage>
-      <PageHeading title="Area personale" />
-      <View style={wide ? layoutStyles.columns : layoutStyles.stack}>
-        <View style={wide && layoutStyles.mainColumn}>
-          <AppCard
-            tone="brand"
-            contentStyle={[styles.hero, wide && styles.wideHero]}
-          >
-            <SectionHeading
-              title={heading}
-              icon="message-text"
-              description={
-                feedback
-                  ? 'La sessione è terminata. Completa la valutazione anonima per chiudere la richiesta.'
-                  : request?.sessionId
-                    ? 'Torna alla conversazione con il tuo Helper.'
-                    : request
-                      ? 'Stiamo cercando una persona disponibile ad ascoltarti.'
-                      : 'Scegli una chat o una chiamata audio con un Helper. Userai uno pseudonimo.'
-              }
-            />
-            <View style={layoutStyles.actions}>
-              <Link href={destination} asChild>
-                <AppButton icon="arrow-right">
-                  {feedback
-                    ? 'Completa il feedback'
-                    : request?.sessionId
-                      ? 'Riprendi la sessione'
-                      : request
-                        ? 'Segui la richiesta'
-                        : 'Richiedi ascolto'}
-                </AppButton>
-              </Link>
-            </View>
-          </AppCard>
-        </View>
-        <View style={[layoutStyles.stack, wide && layoutStyles.sideColumn]}>
-          <ActionCard
-            title="Profilo e dati"
-            description="Dati verificati e preferenze."
-            icon="account"
-            href="/caller/profile/"
-            action="Profilo personale"
-          />
-          <ActionCard
-            title="Guida al servizio"
-            description="Come funziona l’ascolto e quali informazioni vengono usate."
-            icon="book-open-outline"
-            href="/guide/"
-            action="Leggi la guida"
-          />
-        </View>
+    <AppPage contentStyle={desktop ? styles.desktop : styles.compact}>
+      <View style={[styles.welcome, !desktop && styles.welcomeCompact]}>
+        <Text
+          accessibilityRole="header"
+          variant={desktop ? 'displaySmall' : 'headlineSmall'}
+          style={styles.title}
+        >
+          {nickname ? `Buongiorno, ${nickname}!` : 'Buongiorno!'}
+        </Text>
+        <Text
+          variant={desktop ? 'bodyLarge' : 'bodyMedium'}
+          style={styles.subtitle}
+        >
+          Il tuo spazio di ascolto.
+        </Text>
       </View>
+      <Link href="/guide/" asChild>
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel="Il tuo spazio sicuro · guida al servizio"
+          style={styles.safe}
+        >
+          <IconBadge icon="shield-check-outline" size={48} />
+          <View style={styles.safeText}>
+            <Text variant="titleLarge" style={styles.title}>
+              Il tuo spazio sicuro
+            </Text>
+            <Text variant="bodyMedium" style={styles.subtitle}>
+              Ascolto riservato, senza giudizio.
+            </Text>
+          </View>
+          <MaterialDesignIcons
+            name="chevron-right"
+            size={26}
+            color={mockup.rail}
+            aria-hidden
+          />
+        </Pressable>
+      </Link>
+      <ListeningRequestFlow mode="caller" embedded />
+      <ListeningFootnote />
     </AppPage>
   );
 }
 
 const styles = StyleSheet.create({
-  hero: { paddingVertical: foundations.space.xxl, gap: foundations.space.l },
-  wideHero: {
+  desktop: { paddingTop: 44, paddingHorizontal: 36, gap: 30, maxWidth: 1420 },
+  compact: { gap: foundations.space.m, paddingTop: foundations.space.m },
+  welcome: {
+    paddingLeft: foundations.space.xl,
+    minHeight: 100,
+    paddingRight: 60,
     justifyContent: 'center',
-    paddingHorizontal: foundations.space.xxl,
+    gap: foundations.space.xs,
   },
+  welcomeCompact: {
+    minHeight: 0,
+    borderRadius: foundations.radius.card,
+    backgroundColor: mockup.selected,
+    paddingHorizontal: foundations.space.m,
+    paddingVertical: foundations.space.l,
+  },
+  title: { color: mockup.rail },
+  subtitle: { color: mockup.subdued },
+  safe: {
+    minHeight: 84,
+    backgroundColor: mockup.panel,
+    borderRadius: foundations.radius.large,
+    padding: foundations.space.l,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: foundations.space.m,
+  },
+  safeText: { flex: 1, minWidth: 0, gap: foundations.space.xs },
 });

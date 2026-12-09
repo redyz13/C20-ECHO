@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Text } from 'react-native-paper';
 import { useState } from 'react';
 import { colors, foundations, typography } from '../../src/design/theme';
+import { mockup } from '../../src/design/mockup';
 
 export type EchoRole = 'caller' | 'guest' | 'helper' | 'supervisor';
 type RoutePath = Extract<Href, string>;
@@ -56,14 +57,24 @@ const navigation: Record<EchoRole, NavigationItem[]> = {
 export function RoleNavigation({
   role,
   placement,
+  mockupShell = false,
+  locked = false,
 }: {
   role: EchoRole;
   placement?: 'sidebar' | 'header' | 'bottom';
+  mockupShell?: boolean;
+  locked?: boolean;
 }) {
   const pathname = usePathname();
   const { width } = useWindowDimensions();
   const [focusedHref, setFocusedHref] = useState<RoutePath | null>(null);
-  const items = navigation[role];
+  const items = mockupShell
+    ? navigation[role].filter(
+        (item) =>
+          item.label !== 'Esci' &&
+          (role !== 'caller' || item.label !== 'Richiesta'),
+      )
+    : navigation[role];
   const sidebar =
     placement === 'sidebar' ||
     (!placement &&
@@ -89,41 +100,61 @@ export function RoleNavigation({
         const itemPath = item.href.replace(/\/$/, '');
         const selected =
           currentPath === itemPath ||
-          (itemPath !== `/${role}` && currentPath.startsWith(`${itemPath}/`));
-        return (
-          <Link key={item.href} href={item.href} asChild>
-            <Pressable
-              accessibilityRole="link"
-              accessibilityLabel={item.label}
-              accessibilityState={{ selected }}
-              onFocus={() => setFocusedHref(item.href)}
-              onBlur={() => setFocusedHref(null)}
-              style={StyleSheet.flatten([
-                styles.link,
-                !sidebar && !header && styles.bottomLink,
-                sidebar && styles.sidebarLink,
-                header && styles.headerLink,
-                selected && styles.selected,
-                focusedHref === item.href && styles.focused,
-              ])}
+          (itemPath !== `/${role}` && currentPath.startsWith(`${itemPath}/`)) ||
+          (mockupShell &&
+            itemPath === `/${role}` &&
+            /^\/(caller|helper|guest)\/(request|session)(?:\/|$)/.test(
+              currentPath,
+            ));
+        const dark = mockupShell && sidebar;
+        const label =
+          mockupShell && item.label === 'Inizio' ? 'Dashboard' : item.label;
+        const control = (
+          <Pressable
+            accessibilityRole="link"
+            accessibilityLabel={label}
+            accessibilityState={{ selected, disabled: locked }}
+            disabled={locked}
+            onFocus={() => setFocusedHref(item.href)}
+            onBlur={() => setFocusedHref(null)}
+            style={StyleSheet.flatten([
+              styles.link,
+              !sidebar && !header && styles.bottomLink,
+              sidebar && styles.sidebarLink,
+              header && styles.headerLink,
+              selected && (dark ? styles.selectedDark : styles.selected),
+              focusedHref === item.href &&
+                (dark ? styles.focusedDark : styles.focused),
+            ])}
+          >
+            <MaterialDesignIcons
+              name={item.icon}
+              size={sidebar || header ? 20 : 21}
+              color={
+                dark ? colors.surface : selected ? mockup.rail : mockup.subdued
+              }
+              accessible={false}
+              aria-hidden
+            />
+            <Text
+              style={[
+                styles.label,
+                (header || sidebar) && styles.desktopLabel,
+                selected && styles.selectedLabel,
+                dark && styles.lightLabel,
+              ]}
             >
-              <MaterialDesignIcons
-                name={item.icon}
-                size={sidebar || header ? 20 : 21}
-                color={selected ? colors.primary : colors.mutedText}
-                accessible={false}
-                aria-hidden
-              />
-              <Text
-                style={[
-                  styles.label,
-                  (header || sidebar) && styles.desktopLabel,
-                  selected && styles.selectedLabel,
-                ]}
-              >
-                {item.label}
-              </Text>
-            </Pressable>
+              {label}
+            </Text>
+          </Pressable>
+        );
+        return locked ? (
+          <View key={item.href} style={!sidebar && styles.bottomLink}>
+            {control}
+          </View>
+        ) : (
+          <Link key={item.href} href={item.href} asChild>
+            {control}
           </Link>
         );
       })}
@@ -180,7 +211,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: foundations.space.m,
     gap: foundations.space.s,
   },
-  selected: { backgroundColor: colors.tint },
+  selected: { backgroundColor: mockup.lavender },
+  selectedDark: { backgroundColor: mockup.railSelected },
+  focusedDark: { borderColor: colors.surface },
+  lightLabel: { color: colors.surface },
   focused: { borderColor: colors.primary },
   label: { ...typography.caption, color: colors.mutedText },
   desktopLabel: typography.label,
