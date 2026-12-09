@@ -56,9 +56,7 @@ it('[IV_2_ece95a556063bb49] [RNF_PA_1] provides an accessible guide with privacy
   }
 
   expect(
-    screen.getByText(
-      /Le funzioni operative saranno disponibili solo dopo la loro integrazione\./,
-    ),
+    screen.getByText(/Apri Richiedi ascolto, scegli di cosa vorresti parlare/),
   ).toBeTruthy();
   expect(
     screen.getByText(

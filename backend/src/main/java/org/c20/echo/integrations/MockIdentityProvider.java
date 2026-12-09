@@ -10,8 +10,6 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.Semaphore;
 
 final class MockIdentityProvider implements IdentityProvider {
-  private static final String DEMO_MINOR_SUBJECT = "echo-demo:caller-minor";
-
   private final MockExternalServicesFactory.SimulationSettings settings;
   private final ScheduledExecutorService scheduler;
   private final Semaphore inFlight;
@@ -60,55 +58,19 @@ final class MockIdentityProvider implements IdentityProvider {
     if (!demoIdentitiesEnabled || identity == null) {
       return IdentityProvider.super.authenticateDemo(identity);
     }
-    String subject;
-    Role role;
-    AgeCategory age;
-    switch (identity) {
-      case "CALLER_ADULT" -> {
-        subject = "echo-demo:caller-adult";
-        role = Role.CALLER;
-        age = AgeCategory.ADULT;
-      }
-      case "CALLER_MINOR" -> {
-        subject = DEMO_MINOR_SUBJECT;
-        role = Role.CALLER;
-        age = AgeCategory.MINOR;
-      }
-      case "HELPER_ADULT" -> {
-        subject = "echo-demo:helper-adult";
-        role = Role.HELPER;
-        age = AgeCategory.ADULT;
-      }
-      case "SUPERVISOR_ADULT" -> {
-        subject = "echo-demo:supervisor-adult";
-        role = Role.SUPERVISOR;
-        age = AgeCategory.ADULT;
-      }
-      case "SUPERVISOR_ADULT_2" -> {
-        subject = "echo-demo:supervisor-adult-2";
-        role = Role.SUPERVISOR;
-        age = AgeCategory.ADULT;
-      }
-      default -> {
-        return IdentityProvider.super.authenticateDemo(identity);
-      }
+    AuthenticationResult demo;
+    try {
+      demo = DemoIdentity.valueOf(identity).identity();
+    } catch (IllegalArgumentException unknown) {
+      return IdentityProvider.super.authenticateDemo(identity);
     }
     return MockExternalServicesFactory.simulate(
         settings,
         scheduler,
         inFlight,
         settings.identityAuthentication(),
-        () ->
-            new AuthenticationResult(
-                true,
-                subject,
-                role,
-                age,
-                AuthenticationResult.syntheticBirthDate(age),
-                "SimulatedGiven",
-                "SimulatedFamily",
-                role == Role.HELPER ? "0000000000" : null),
-        () -> new AuthenticationResult(false, "", role, age, null));
+        () -> demo,
+        () -> new AuthenticationResult(false, "", demo.role(), demo.ageCategory(), null));
   }
 
   @Override
@@ -131,7 +93,13 @@ final class MockIdentityProvider implements IdentityProvider {
         settings.identityAgeCategory() == AgeCategory.MINOR
             && subjectDigest(simulatedSubject()).equals(subjectReference);
     boolean demoMinor =
-        demoIdentitiesEnabled && subjectDigest(DEMO_MINOR_SUBJECT).equals(subjectReference);
+        demoIdentitiesEnabled
+            && java.util.Arrays.stream(DemoIdentity.values())
+                .map(DemoIdentity::identity)
+                .anyMatch(
+                    demo ->
+                        demo.ageCategory() == AgeCategory.MINOR
+                            && subjectDigest(demo.subjectReference()).equals(subjectReference));
     if ((!configuredMinor && !demoMinor)
         || settings.identityAuthentication() != MockExternalServicesFactory.Outcome.SUCCESS) {
       return CompletableFuture.completedFuture(new ParentalAuthorizationResult(false));

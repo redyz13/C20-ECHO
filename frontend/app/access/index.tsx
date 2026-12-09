@@ -1,17 +1,20 @@
 import Constants from 'expo-constants';
 import { Link, router } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
-import {
-  Checkbox,
-  Dialog,
-  Portal,
-  RadioButton,
-  Text,
-  TextInput,
-} from 'react-native-paper';
+import { useEffect, useRef, useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+import { useViewportWidth } from '../../src/design/useViewportWidth';
+import { Checkbox, Dialog, Portal, Text, TextInput } from 'react-native-paper';
 import { InformationNotice } from '../../components/access/InformationNotice';
+import { PublicLayout } from '../../components/layouts/PublicLayout';
+import {
+  PageHeading,
+  SectionHeading,
+  layoutStyles,
+} from '../../components/layouts/AppPage';
+import { AppCard } from '../../components/ui/AppCard';
 import { AppButton } from '../../components/ui/AppButton';
+import { ChoiceGroup, ChoiceRow } from '../../components/ui/ChoiceList';
+import { LoadingState } from '../../components/ui/LoadingState';
 import { StatusBanner } from '../../components/ui/StatusBanner';
 import { getApiErrorCode, getRestClient } from '../../src/api/client';
 import {
@@ -32,8 +35,45 @@ import {
 } from '../../src/auth/sapInstallation';
 
 type DeclaredAgeCategory = OrdinaryAccessRequest['declaredAgeCategory'];
-type AdultDemoIdentity =
-  'CALLER_ADULT' | 'HELPER_ADULT' | 'SUPERVISOR_ADULT' | 'SUPERVISOR_ADULT_2';
+type AdultDemoIdentity = Exclude<
+  NonNullable<OrdinaryAccessRequest['demoIdentity']>,
+  'CALLER_MINOR' | 'CALLER_MINOR_2'
+>;
+type MinorDemoIdentity = 'CALLER_MINOR' | 'CALLER_MINOR_2';
+
+const ages: Record<DeclaredAgeCategory, string> = {
+  UNDER_14: 'Meno di 14 anni',
+  MINOR: 'Da 14 a 17 anni',
+  ADULT: '18 anni o più',
+};
+
+const adultIdentities: {
+  label: string;
+  options: { value: AdultDemoIdentity; label: string }[];
+}[] = [
+  {
+    label: 'Caller',
+    options: [
+      { value: 'CALLER_ADULT', label: 'Caller maggiorenne' },
+      { value: 'CALLER_ADULT_2', label: 'Caller maggiorenne 2' },
+    ],
+  },
+  {
+    label: 'Operatori Helper',
+    options: [
+      { value: 'HELPER_ADULT', label: 'Helper' },
+      { value: 'HELPER_ADULT_2', label: 'Helper 2 · Ansia adulti' },
+      { value: 'HELPER_ADULT_3', label: 'Helper 3 · Solitudine' },
+    ],
+  },
+  {
+    label: 'Supervisione',
+    options: [
+      { value: 'SUPERVISOR_ADULT', label: 'Supervisor' },
+      { value: 'SUPERVISOR_ADULT_2', label: 'Supervisor 2' },
+    ],
+  },
+];
 
 function hasApiEndpoint(): boolean {
   const configured: unknown = Constants.expoConfig?.extra?.publicEnvironment;
@@ -70,23 +110,81 @@ function routeForRole(role: NonNullable<AccessOutcome['session']>['role']) {
 }
 
 export default function AccessInformation() {
+  const width = useViewportWidth();
+  const wide = width >= foundations.breakpoints.expanded;
   const apiConfigured = hasApiEndpoint();
   const [declaredAgeCategory, setDeclaredAgeCategory] =
     useState<DeclaredAgeCategory | null>(null);
+  const [choosingAge, setChoosingAge] = useState(true);
   const [consentAccepted, setConsentAccepted] = useState(false);
   const [entityCode, setEntityCode] = useState('');
   const [demoIdentitiesEnabled, setDemoIdentitiesEnabled] = useState(false);
   const [adultDemoIdentity, setAdultDemoIdentity] =
     useState<AdultDemoIdentity>('CALLER_ADULT');
+  const [minorDemoIdentity, setMinorDemoIdentity] =
+    useState<MinorDemoIdentity>('CALLER_MINOR');
   const [parentInvolvementProblematic, setParentInvolvementProblematic] =
     useState(false);
   const [noticeVersion, setNoticeVersion] = useState<string>();
   const [informationRetry, setInformationRetry] = useState(0);
   const [challengeId, setChallengeId] = useState<string>();
-  const [busy, setBusy] = useState(false);
-  const [parentalFailure, setParentalFailure] = useState<string>();
+  const [busy, setBusy] = useState<'identity' | 'parental' | 'guest'>();
   const [registeredRole, setRegisteredRole] =
     useState<NonNullable<AccessOutcome['session']>['role']>();
+  const submitting = useRef(false);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+  const minor = !choosingAge && declaredAgeCategory === 'MINOR';
+  const guest = minor && parentInvolvementProblematic;
+  const underage = !choosingAge && declaredAgeCategory === 'UNDER_14';
+  const ordinary = Boolean(
+    !choosingAge && declaredAgeCategory && !underage && !guest,
+  );
+  const editing = !busy && !registeredRole;
+  const partnerCodeNeeded =
+    declaredAgeCategory === 'ADULT' &&
+    (!demoIdentitiesEnabled || !adultDemoIdentity.startsWith('CALLER'));
+
+  function clearProgress() {
+    setChallengeId(undefined);
+    setMessage(undefined);
+    setParentalFailure(undefined);
+  }
+
+  function changeAge(value: DeclaredAgeCategory) {
+    if (submitting.current || !editing) return;
+    clearProgress();
+    setParentInvolvementProblematic(false);
+    setEntityCode('');
+    setDeclaredAgeCategory(value);
+    setChoosingAge(false);
+    if (value === 'UNDER_14') setConsentAccepted(false);
+  }
+
+  function changeMinorPath() {
+    if (submitting.current || !editing) return;
+    clearProgress();
+    setParentInvolvementProblematic((previous) => !previous);
+  }
+
+  function startOperation(operation: 'identity' | 'parental' | 'guest') {
+    if (submitting.current) return false;
+    submitting.current = true;
+    setBusy(operation);
+    setMessage(undefined);
+    return true;
+  }
+
+  function finishOperation() {
+    submitting.current = false;
+    if (mounted.current) setBusy(undefined);
+  }
+  const [parentalFailure, setParentalFailure] = useState<string>();
   const [message, setMessage] = useState<string>();
   const [messageTone, setMessageTone] = useState<
     'information' | 'error' | 'success'
@@ -134,8 +232,6 @@ export default function AccessInformation() {
   ) {
     if (outcome.status === 'PARENTAL_AUTHORIZATION_REQUIRED') {
       setChallengeId(outcome.accessChallengeId);
-      setMessage('È necessaria l’autorizzazione di un genitore o tutore.');
-      setMessageTone('information');
       return;
     }
     if (outcome.status === 'AUTHENTICATED' && outcome.session) {
@@ -172,14 +268,15 @@ export default function AccessInformation() {
   }
 
   async function beginAuthentication(authenticationMethod: 'SPID' | 'CIE') {
-    if (!declaredAgeCategory || !consentAccepted || !noticeVersion) return;
-    if (declaredAgeCategory === 'UNDER_14') {
-      setMessage(
-        'Il servizio è riservato a chi ha almeno 14 anni. Per informazioni sul benessere online, consulta il Telefono Azzurro su azzurro.it o i servizi per i minorenni del tuo territorio.',
-      );
-      setMessageTone('information');
+    if (
+      !declaredAgeCategory ||
+      !ordinary ||
+      challengeId ||
+      !consentAccepted ||
+      !noticeVersion ||
+      !editing
+    )
       return;
-    }
     const client = getRestClient();
     if (!client) {
       setMessage(
@@ -188,8 +285,7 @@ export default function AccessInformation() {
       setMessageTone('error');
       return;
     }
-    setBusy(true);
-    setMessage(undefined);
+    if (!startOperation('identity')) return;
     try {
       const request: OrdinaryAccessRequest = {
         declaredAgeCategory,
@@ -200,19 +296,22 @@ export default function AccessInformation() {
           ? {
               demoIdentity:
                 declaredAgeCategory === 'MINOR'
-                  ? 'CALLER_MINOR'
+                  ? minorDemoIdentity
                   : adultDemoIdentity,
             }
           : {}),
-        ...(entityCode.trim() ? { entityCode: entityCode.trim() } : {}),
+        ...(partnerCodeNeeded && entityCode.trim()
+          ? { entityCode: entityCode.trim() }
+          : {}),
       };
       const { data } = await startOrdinaryAccess({
         client,
         body: request,
         throwOnError: true,
       });
-      completeAccess(data, 'identity');
+      if (mounted.current) completeAccess(data, 'identity');
     } catch {
+      if (!mounted.current) return;
       setMessage(
         isPagesLoopback()
           ? 'Il browser non consente l’accesso al servizio locale. Abilita l’autorizzazione alla rete locale per questo sito tramite le normali impostazioni del browser, poi riprova. Non disattivare le protezioni del browser.'
@@ -220,40 +319,42 @@ export default function AccessInformation() {
       );
       setMessageTone('error');
     } finally {
-      setBusy(false);
+      finishOperation();
     }
   }
 
   async function requestParentAuthorization() {
     const client = getRestClient();
-    if (!client || !challengeId) return;
-    setBusy(true);
-    setMessage(undefined);
+    if (
+      !client ||
+      !challengeId ||
+      !ordinary ||
+      !minor ||
+      !editing ||
+      !startOperation('parental')
+    )
+      return;
     try {
       const { data } = await requestParentalAuthorization({
         client,
         body: { accessChallengeId: challengeId },
         throwOnError: true,
       });
-      completeAccess(data, 'parental');
+      if (mounted.current) completeAccess(data, 'parental');
     } catch {
+      if (!mounted.current) return;
       setChallengeId(undefined);
       setMessage(
         'Non è stato possibile verificare l’autorizzazione. La richiesta non apre una sessione al genitore.',
       );
       setMessageTone('error');
     } finally {
-      setBusy(false);
+      finishOperation();
     }
   }
 
   async function beginSapAdmission() {
-    if (
-      declaredAgeCategory !== 'MINOR' ||
-      !parentInvolvementProblematic ||
-      !consentAccepted ||
-      !noticeVersion
-    ) {
+    if (!guest || !editing || !consentAccepted || !noticeVersion) {
       return;
     }
     const client = getRestClient();
@@ -264,8 +365,7 @@ export default function AccessInformation() {
       setMessageTone('error');
       return;
     }
-    setBusy(true);
-    setMessage(undefined);
+    if (!startOperation('guest')) return;
     try {
       const request: GuestAdmissionRequest = {
         declaredAgeCategory: 'AGE_14_TO_17',
@@ -287,8 +387,9 @@ export default function AccessInformation() {
         throw new Error('SAP admission response was invalid');
       }
       await clearAdmissionIdempotencyKey();
-      router.replace('/guest/');
+      if (mounted.current) router.replace('/guest/');
     } catch (error) {
+      if (!mounted.current) return;
       const code = getApiErrorCode(error);
       setMessage(
         code === 'SAP_QUOTA_EXCEEDED'
@@ -302,175 +403,283 @@ export default function AccessInformation() {
       );
       setMessageTone('error');
     } finally {
-      setBusy(false);
+      finishOperation();
     }
   }
 
+  const formLocked = !editing;
+  const canContinue = consentAccepted && Boolean(noticeVersion);
+
   return (
-    <ScrollView contentContainerStyle={styles.content}>
-      <Text
-        accessibilityRole="header"
-        variant="headlineSmall"
-        style={styles.title}
-      >
-        Prima di accedere
-      </Text>
-      <InformationNotice accessFlow />
-      <View style={styles.questionnaire}>
-        <Text
-          accessibilityRole="header"
-          variant="titleMedium"
-          style={styles.sectionTitle}
-        >
-          Quanti anni hai?
-        </Text>
-        <Text variant="bodyMedium" style={styles.copy}>
-          La risposta serve a scegliere il percorso; nel percorso ordinario
-          l’età viene verificata tramite il servizio di identità.
-        </Text>
-        <RadioButton.Group
-          onValueChange={(value) => {
-            setDeclaredAgeCategory(value as DeclaredAgeCategory);
-            setParentInvolvementProblematic(false);
-          }}
-          value={declaredAgeCategory ?? ''}
-        >
-          <RadioButton.Item label="Meno di 14 anni" value="UNDER_14" />
-          <RadioButton.Item label="Da 14 a 17 anni" value="MINOR" />
-          <RadioButton.Item label="18 anni o più" value="ADULT" />
-        </RadioButton.Group>
-        <Checkbox.Item
-          label="Ho letto le informazioni e accetto l’informativa indicata."
-          status={consentAccepted ? 'checked' : 'unchecked'}
-          onPress={() => setConsentAccepted((accepted) => !accepted)}
-        />
-        {demoIdentitiesEnabled && declaredAgeCategory === 'ADULT' ? (
-          <View>
-            <Text variant="titleMedium" style={styles.sectionTitle}>
-              Identità SPID/CIE simulata
-            </Text>
-            <Text variant="bodyMedium" style={styles.copy}>
-              Seleziona un’identità fittizia per la dimostrazione.
-            </Text>
-            <RadioButton.Group
-              value={adultDemoIdentity}
-              onValueChange={(value) =>
-                setAdultDemoIdentity(value as AdultDemoIdentity)
+    <PublicLayout
+      section="access"
+      style={styles.content}
+      navigationLocked={formLocked}
+    >
+      <PageHeading title="Prima di accedere" />
+      <View style={[styles.layout, wide && styles.wide]}>
+        {wide ? (
+          <View style={styles.information}>
+            <InformationNotice
+              accessFlow
+              accessPath={
+                guest ? 'guest' : minor && !challengeId ? 'minor' : 'general'
               }
-            >
-              <RadioButton.Item
-                label="Caller maggiorenne"
-                value="CALLER_ADULT"
-                disabled={busy}
-              />
-              <RadioButton.Item
-                label="Helper"
-                value="HELPER_ADULT"
-                disabled={busy}
-              />
-              <RadioButton.Item
-                label="Supervisor"
-                value="SUPERVISOR_ADULT"
-                disabled={busy}
-              />
-              <RadioButton.Item
-                label="Supervisor 2"
-                value="SUPERVISOR_ADULT_2"
-                disabled={busy}
-              />
-            </RadioButton.Group>
+            />
           </View>
         ) : null}
-        {demoIdentitiesEnabled && declaredAgeCategory === 'MINOR' ? (
-          <Text variant="bodyMedium" style={styles.copy}>
-            Identità SPID/CIE simulata: Caller minorenne.
-          </Text>
-        ) : null}
-        <TextInput
-          label="Codice ente per Helper o Supervisor (se applicabile)"
-          value={entityCode}
-          onChangeText={setEntityCode}
-          autoCapitalize="characters"
-          maxLength={40}
-          accessibilityLabel="Codice ente partner"
-        />
-        <Text variant="bodySmall" style={styles.copy}>
-          Nella simulazione usa ECHO-PARTNER. L’accesso Helper o Supervisor
-          richiede comunque una verifica positiva.
-        </Text>
-        {declaredAgeCategory === 'MINOR' ? (
-          <Checkbox.Item
-            label="Coinvolgere un genitore o tutore non è possibile o potrebbe mettermi a disagio."
-            status={parentInvolvementProblematic ? 'checked' : 'unchecked'}
-            onPress={() =>
-              setParentInvolvementProblematic((problematic) => !problematic)
-            }
-          />
-        ) : null}
-      </View>
-      {declaredAgeCategory === 'UNDER_14' ? (
-        <StatusBanner
-          title="Informazioni per chi ha meno di 14 anni"
-          message="Non puoi registrarti o avviare un accesso ospite. Per informazioni sul benessere online, consulta il Telefono Azzurro su azzurro.it o i servizi per i minorenni del tuo territorio."
-        />
-      ) : (
-        <View style={styles.actions}>
-          <AppButton
-            disabled={
-              busy || !declaredAgeCategory || !consentAccepted || !noticeVersion
-            }
-            onPress={() => void beginAuthentication('SPID')}
-          >
-            Continua con SPID (simulazione)
-          </AppButton>
-          <AppButton
-            kind="secondary"
-            disabled={
-              busy || !declaredAgeCategory || !consentAccepted || !noticeVersion
-            }
-            onPress={() => void beginAuthentication('CIE')}
-          >
-            Continua con CIE (simulazione)
-          </AppButton>
-          {challengeId ? (
-            <AppButton
-              disabled={busy}
-              onPress={() => void requestParentAuthorization()}
-            >
-              Verifica autorizzazione genitore/tutore
-            </AppButton>
-          ) : null}
-          {declaredAgeCategory === 'MINOR' && parentInvolvementProblematic ? (
-            <AppButton
-              kind="secondary"
-              disabled={busy || !consentAccepted || !noticeVersion}
-              onPress={() => void beginSapAdmission()}
-            >
-              Continua in modalità ospite
-            </AppButton>
+        <View style={[styles.form, !wide && styles.compactForm]}>
+          <AppCard contentStyle={styles.questionnaire}>
+            {choosingAge ? (
+              <View style={styles.section}>
+                <SectionHeading title="Quanti anni hai?" />
+                <ChoiceGroup<DeclaredAgeCategory>
+                  label="Fascia d’età"
+                  value=""
+                  onChange={changeAge}
+                >
+                  {Object.entries(ages).map(([value, label]) => (
+                    <ChoiceRow
+                      key={value}
+                      label={label}
+                      value={value}
+                      disabled={formLocked}
+                    />
+                  ))}
+                </ChoiceGroup>
+              </View>
+            ) : declaredAgeCategory ? (
+              <View style={styles.ageSummary}>
+                <Text variant="titleSmall">{ages[declaredAgeCategory]}</Text>
+                <AppButton
+                  kind="text"
+                  size="compact"
+                  disabled={formLocked}
+                  onPress={() => {
+                    clearProgress();
+                    setChoosingAge(true);
+                  }}
+                >
+                  Cambia fascia d’età
+                </AppButton>
+              </View>
+            ) : null}
+            {minor ? (
+              <Checkbox.Item
+                label="Coinvolgere un genitore o tutore non è possibile o mi mette a disagio."
+                position="leading"
+                status={guest ? 'checked' : 'unchecked'}
+                disabled={formLocked}
+                onPress={changeMinorPath}
+                style={styles.checkbox}
+                labelStyle={styles.checkboxLabel}
+              />
+            ) : null}
+            {underage ? (
+              <StatusBanner
+                title="Informazioni per chi ha meno di 14 anni"
+                message="E.C.H.O. è riservato a chi ha almeno 14 anni. Per informazioni sul benessere online, consulta il Telefono Azzurro su azzurro.it o i servizi per i minorenni del tuo territorio."
+              />
+            ) : null}
+            {challengeId ? (
+              <View style={styles.section}>
+                <SectionHeading title="Autorizzazione di un genitore o tutore" />
+                <Text>
+                  Per continuare con l’accesso ordinario serve la sua
+                  autorizzazione. Il genitore o tutore non accede alla tua area
+                  personale.
+                </Text>
+                <View style={layoutStyles.actions}>
+                  <AppButton
+                    loading={busy === 'parental'}
+                    onPress={() => void requestParentAuthorization()}
+                  >
+                    Verifica autorizzazione genitore/tutore
+                  </AppButton>
+                  <AppButton
+                    kind="text"
+                    disabled={formLocked}
+                    onPress={clearProgress}
+                  >
+                    Torna alla scelta
+                  </AppButton>
+                </View>
+              </View>
+            ) : ordinary || guest ? (
+              <View style={styles.section}>
+                <SectionHeading
+                  title={
+                    guest ? 'Accesso come ospite' : 'Accesso con SPID o CIE'
+                  }
+                />
+                {guest ? (
+                  <Text style={layoutStyles.muted}>
+                    Puoi chiedere ascolto con uno pseudonimo. Gli accessi ospite
+                    sono limitati per browser o installazione dell’app.
+                  </Text>
+                ) : (
+                  <>
+                    <Text style={layoutStyles.muted}>
+                      L’identità digitale viene verificata in modalità simulata.
+                    </Text>
+                    {demoIdentitiesEnabled ? (
+                      <View style={styles.section}>
+                        <Text accessibilityRole="header" variant="titleSmall">
+                          Identità per la demo
+                        </Text>
+                        {minor ? (
+                          <ChoiceGroup<MinorDemoIdentity>
+                            label="Identità minorenne"
+                            value={minorDemoIdentity}
+                            onChange={setMinorDemoIdentity}
+                          >
+                            <ChoiceRow
+                              label="Caller minorenne 1"
+                              value="CALLER_MINOR"
+                              disabled={formLocked}
+                            />
+                            <ChoiceRow
+                              label="Caller minorenne 2"
+                              value="CALLER_MINOR_2"
+                              disabled={formLocked}
+                            />
+                          </ChoiceGroup>
+                        ) : (
+                          <ChoiceGroup<AdultDemoIdentity>
+                            label="Identità maggiorenne"
+                            value={adultDemoIdentity}
+                            onChange={(value) => {
+                              setAdultDemoIdentity(value);
+                              setEntityCode('');
+                            }}
+                            style={styles.identityGroups}
+                          >
+                            {adultIdentities.map((group) => (
+                              <View
+                                key={group.label}
+                                style={styles.identityGroup}
+                              >
+                                <Text
+                                  accessibilityRole="header"
+                                  variant="labelMedium"
+                                  style={layoutStyles.muted}
+                                >
+                                  {group.label}
+                                </Text>
+                                {group.options.map((option) => (
+                                  <ChoiceRow
+                                    key={option.value}
+                                    {...option}
+                                    disabled={formLocked}
+                                  />
+                                ))}
+                              </View>
+                            ))}
+                          </ChoiceGroup>
+                        )}
+                      </View>
+                    ) : null}
+                    {partnerCodeNeeded ? (
+                      <View style={styles.section}>
+                        <TextInput
+                          mode="outlined"
+                          label="Codice ente partner"
+                          value={entityCode}
+                          onChangeText={setEntityCode}
+                          autoCapitalize="characters"
+                          maxLength={40}
+                          accessibilityLabel="Codice ente partner"
+                          editable={!formLocked}
+                        />
+                        <Text variant="bodySmall" style={layoutStyles.muted}>
+                          {demoIdentitiesEnabled
+                            ? 'Per la demo usa ECHO-PARTNER.'
+                            : 'Per Helper e Supervisor, inserisci il codice ricevuto dal tuo ente.'}
+                        </Text>
+                      </View>
+                    ) : null}
+                  </>
+                )}
+                {!wide ? (
+                  <View style={styles.inlineNotice}>
+                    <InformationNotice accessFlow />
+                  </View>
+                ) : null}
+                <Checkbox.Item
+                  label="Ho letto le informazioni e accetto l’informativa indicata."
+                  position="leading"
+                  status={consentAccepted ? 'checked' : 'unchecked'}
+                  onPress={() => setConsentAccepted((accepted) => !accepted)}
+                  disabled={formLocked}
+                  style={styles.checkbox}
+                  labelStyle={styles.checkboxLabel}
+                />
+                {busy === 'identity' ? (
+                  <LoadingState label="Verifica dell’identità in corso" />
+                ) : (
+                  <View style={layoutStyles.actions}>
+                    {guest ? (
+                      <AppButton
+                        disabled={!canContinue}
+                        loading={busy === 'guest'}
+                        onPress={() => void beginSapAdmission()}
+                      >
+                        Continua in modalità ospite
+                      </AppButton>
+                    ) : (
+                      <>
+                        <AppButton
+                          accessibilityLabel="Continua con SPID (simulazione)"
+                          disabled={!canContinue || formLocked}
+                          onPress={() => void beginAuthentication('SPID')}
+                        >
+                          Continua con SPID
+                        </AppButton>
+                        <AppButton
+                          accessibilityLabel="Continua con CIE (simulazione)"
+                          kind="secondary"
+                          disabled={!canContinue || formLocked}
+                          onPress={() => void beginAuthentication('CIE')}
+                        >
+                          Continua con CIE
+                        </AppButton>
+                      </>
+                    )}
+                  </View>
+                )}
+              </View>
+            ) : null}
+            {visibleMessage ? (
+              <StatusBanner
+                title={
+                  visibleMessageTone === 'error'
+                    ? 'Accesso non completato'
+                    : 'Stato accesso'
+                }
+                message={visibleMessage}
+                tone={visibleMessageTone}
+              />
+            ) : null}
+            {!noticeVersion && visibleMessage ? (
+              <AppButton
+                kind="secondary"
+                disabled={formLocked}
+                onPress={() => {
+                  setMessage(undefined);
+                  setInformationRetry((attempt) => attempt + 1);
+                }}
+              >
+                Riprova il collegamento al servizio locale
+              </AppButton>
+            ) : null}
+          </AppCard>
+          {!formLocked ? (
+            <Link href="/" asChild>
+              <AppButton kind="text">Pagina iniziale</AppButton>
+            </Link>
           ) : null}
         </View>
-      )}
-      {visibleMessage ? (
-        <StatusBanner
-          title={
-            visibleMessageTone === 'error'
-              ? 'Accesso non completato'
-              : 'Stato accesso'
-          }
-          message={visibleMessage}
-          tone={visibleMessageTone}
-        />
-      ) : null}
-      {!noticeVersion && isPagesLoopback() ? (
-        <AppButton
-          kind="secondary"
-          disabled={busy}
-          onPress={() => setInformationRetry((attempt) => attempt + 1)}
-        >
-          Riprova il collegamento al servizio locale
-        </AppButton>
-      ) : null}
+      </View>
       <Portal>
         <Dialog
           visible={registeredRole !== undefined}
@@ -518,29 +727,64 @@ export default function AccessInformation() {
           </Dialog.Actions>
         </Dialog>
       </Portal>
-      <Link href="/" asChild>
-        <AppButton kind="secondary">Pagina iniziale</AppButton>
-      </Link>
-    </ScrollView>
+    </PublicLayout>
   );
 }
 
 const styles = StyleSheet.create({
   content: {
-    width: '100%',
-    maxWidth: 760,
-    alignSelf: 'center',
-    padding: foundations.space.l,
+    maxWidth: 1110,
+    paddingVertical: foundations.space.xxl,
     gap: foundations.space.l,
   },
-  title: { color: colors.text },
-  questionnaire: {
-    gap: foundations.space.s,
-    padding: foundations.space.m,
-    borderRadius: foundations.radius.card,
-    backgroundColor: colors.surface,
+  layout: { gap: foundations.space.l },
+  wide: {
+    flexDirection: 'row-reverse',
+    alignItems: 'flex-start',
+    gap: foundations.space.xl,
   },
-  sectionTitle: { color: colors.text },
-  copy: { color: colors.text },
-  actions: { gap: foundations.space.s },
+  information: {
+    flexBasis: 274,
+    flexShrink: 1,
+    minWidth: 0,
+    padding: foundations.space.l,
+    backgroundColor: colors.tint,
+    borderRadius: foundations.radius.card,
+  },
+  form: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 0,
+    minWidth: 0,
+    gap: foundations.space.s,
+  },
+  compactForm: { flexBasis: 'auto' },
+  ageSummary: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderBottomWidth: 1,
+    borderColor: colors.hairline,
+  },
+  inlineNotice: {
+    backgroundColor: colors.softSurface,
+    padding: foundations.space.m,
+    borderRadius: foundations.radius.input,
+    marginTop: foundations.space.s,
+  },
+  questionnaire: { gap: foundations.space.l },
+  section: { gap: foundations.space.s },
+  identityGroups: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: foundations.space.m,
+  },
+  identityGroup: { flexGrow: 1, flexBasis: 150, minWidth: 0 },
+  checkbox: {
+    paddingHorizontal: 0,
+    paddingVertical: foundations.space.s,
+    minHeight: 48,
+  },
+  checkboxLabel: { textAlign: 'left', marginLeft: foundations.space.s },
 });

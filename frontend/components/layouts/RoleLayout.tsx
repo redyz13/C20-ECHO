@@ -13,20 +13,9 @@ import { StatusBanner } from '../ui/StatusBanner';
 import { LoadingState } from '../ui/LoadingState';
 import { AppButton } from '../ui/AppButton';
 import { RoleNavigation, type EchoRole } from '../navigation/RoleNavigation';
+import { NotificationCenter } from '../navigation/NotificationCenter';
 
 type RoleLayoutProps = PropsWithChildren<{ role: EchoRole }>;
-
-function RoleAccessGuardSlot({ children }: PropsWithChildren) {
-  return (
-    <View style={styles.accessArea}>
-      <StatusBanner
-        title="Area non operativa"
-        message="Questi percorsi non verificano l’identità e non mostrano dati o azioni operative."
-      />
-      {children}
-    </View>
-  );
-}
 
 export function RoleLayout({ role, children }: RoleLayoutProps) {
   const { width } = useWindowDimensions();
@@ -44,8 +33,11 @@ export function RoleLayout({ role, children }: RoleLayoutProps) {
       return data;
     },
     retry: false,
+    refetchOnMount: 'always',
   });
-  const session = sessionQuery.data;
+  const waitingForSession =
+    sessionQuery.isPending || !sessionQuery.isFetchedAfterMount;
+  const session = waitingForSession ? undefined : sessionQuery.data;
   const authorized =
     session !== undefined &&
     (logoutRoute
@@ -55,7 +47,7 @@ export function RoleLayout({ role, children }: RoleLayoutProps) {
         : session.mode === 'ORDINARY' && session.role.toLowerCase() === role);
 
   useEffect(() => {
-    if (sessionQuery.isPending) return;
+    if (waitingForSession) return;
     if (!session) {
       router.replace('/access/');
       return;
@@ -78,12 +70,12 @@ export function RoleLayout({ role, children }: RoleLayoutProps) {
           break;
       }
     }
-  }, [logoutRoute, role, session, sessionQuery.isPending]);
+  }, [logoutRoute, role, session, waitingForSession]);
 
   if (!authorized) {
     return (
       <SafeAreaView style={styles.safeArea}>
-        {sessionQuery.isPending ? (
+        {waitingForSession ? (
           <LoadingState label="Verifica della sessione" />
         ) : (
           <View style={styles.denied}>
@@ -101,41 +93,72 @@ export function RoleLayout({ role, children }: RoleLayoutProps) {
     );
   }
 
-  const desktopSidebar =
-    (role === 'helper' || role === 'supervisor') &&
-    width >= foundations.breakpoints.expanded;
+  const inConversation = /\/session\/?$/.test(pathname);
+  const operational = role === 'helper' || role === 'supervisor';
+  const desktop = width >= foundations.breakpoints.expanded;
+  const showNavigation = !logoutRoute && !inConversation;
+  const sidebar = showNavigation && operational && desktop;
+  const headerNavigation = showNavigation && !operational && desktop;
+  const roleLabel = {
+    caller: 'Area personale',
+    guest: 'Safe Access Path',
+    helper: 'Area Helper',
+    supervisor: 'Area Supervisor',
+  }[role];
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <View style={styles.header}>
-        <Image source={brandMark} style={styles.mark} accessible={false} />
-        <View style={styles.brandCopy}>
-          <Text variant="titleLarge" style={styles.brand}>
-            E.C.H.O.
-          </Text>
-          <Text variant="labelSmall" style={styles.expansion}>
-            Empathy, Connection, Help and Orientation
-          </Text>
+      <View style={styles.top}>
+        <View style={[styles.header, sidebar && styles.operatorHeader]}>
+          <View style={styles.identity}>
+            <Image
+              source={brandMark}
+              resizeMode="contain"
+              style={styles.mark}
+              accessible={false}
+            />
+            <View>
+              <Text variant="titleMedium" style={styles.brand}>
+                E.C.H.O.
+              </Text>
+              <Text variant="labelSmall" style={styles.expansion}>
+                {roleLabel}
+              </Text>
+            </View>
+          </View>
+          {headerNavigation ? (
+            <RoleNavigation role={role} placement="header" />
+          ) : null}
+          {showNavigation && role !== 'guest' && session ? (
+            <NotificationCenter sessionId={session.sessionId} />
+          ) : null}
+          {showNavigation && operational && !sidebar ? (
+            <Link href="/caller/logout/" asChild>
+              <AppButton kind="text">Esci</AppButton>
+            </Link>
+          ) : null}
         </View>
-        {(role === 'helper' || role === 'supervisor') && !logoutRoute ? (
-          <Link href="/caller/logout/" asChild>
-            <AppButton kind="secondary">Esci</AppButton>
-          </Link>
-        ) : null}
       </View>
-      <View style={[styles.body, desktopSidebar && styles.withSidebar]}>
-        {desktopSidebar && !logoutRoute ? (
+      <View style={[styles.body, sidebar && styles.withSidebar]}>
+        {sidebar ? (
           <View style={styles.sidebar}>
-            <RoleNavigation role={role} />
+            <RoleNavigation role={role} placement="sidebar" />
+            <View style={styles.sidebarFooter}>
+              <Link href="/caller/logout/" asChild>
+                <AppButton kind="text" icon="logout">
+                  Esci
+                </AppButton>
+              </Link>
+            </View>
           </View>
         ) : null}
         <View style={styles.main} role="main">
-          <RoleAccessGuardSlot>{children}</RoleAccessGuardSlot>
+          {children}
         </View>
       </View>
-      {!desktopSidebar && !logoutRoute ? (
+      {showNavigation && !desktop ? (
         <View style={styles.mobileNavigation}>
-          <RoleNavigation role={role} />
+          <RoleNavigation role={role} placement="bottom" />
         </View>
       ) : null}
     </SafeAreaView>
@@ -143,38 +166,62 @@ export function RoleLayout({ role, children }: RoleLayoutProps) {
 }
 
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: colors.background },
+  safeArea: { flex: 1, backgroundColor: colors.softSurface },
+  top: {
+    backgroundColor: colors.surface,
+    borderBottomWidth: 1,
+    borderColor: colors.hairline,
+  },
   header: {
-    minHeight: foundations.minimumTarget + foundations.space.m,
+    alignSelf: 'center',
+    width: '100%',
+    maxWidth: foundations.contentWidth,
+    minHeight: 64,
     flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
     gap: foundations.space.s,
     paddingHorizontal: foundations.space.l,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-    backgroundColor: colors.surface,
   },
-  mark: { width: 32, height: 32 },
-  brandCopy: { flex: 1, minWidth: 0 },
+  operatorHeader: {
+    maxWidth: '100%',
+    paddingHorizontal: foundations.space.xl,
+  },
+  identity: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: foundations.space.s,
+    flexShrink: 1,
+  },
+  mark: { width: 34, height: 34 },
   brand: { color: colors.text },
-  expansion: { color: colors.mutedText, flexWrap: 'wrap' },
-  body: { flex: 1, minHeight: 0 },
+  expansion: { color: colors.mutedText },
+  body: { flex: 1, minHeight: 0, width: '100%', alignSelf: 'center' },
   withSidebar: { flexDirection: 'row' },
   sidebar: {
-    width: 232,
+    width: foundations.railWidth,
+    justifyContent: 'space-between',
     borderRightWidth: 1,
-    borderRightColor: colors.border,
+    borderColor: colors.hairline,
     backgroundColor: colors.surface,
   },
-  main: { flex: 1, minWidth: 0 },
-  accessArea: { flex: 1, minWidth: 0 },
+  sidebarFooter: {
+    alignItems: 'flex-start',
+    borderTopWidth: 1,
+    borderColor: colors.hairline,
+    padding: foundations.space.m,
+  },
+  main: { flex: 1, minWidth: 0, minHeight: 0 },
   mobileNavigation: {
     borderTopWidth: 1,
-    borderTopColor: colors.border,
+    borderColor: colors.hairline,
     backgroundColor: colors.surface,
   },
   denied: {
     flex: 1,
+    width: '100%',
+    maxWidth: foundations.readingWidth,
+    alignSelf: 'center',
     justifyContent: 'center',
     padding: foundations.space.l,
     gap: foundations.space.m,

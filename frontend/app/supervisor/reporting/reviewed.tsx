@@ -1,6 +1,15 @@
 import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 import { Text } from 'react-native-paper';
+import {
+  AppPage,
+  PageHeading,
+  SectionHeading,
+  layoutStyles,
+} from '../../../components/layouts/AppPage';
+import { AppCard } from '../../../components/ui/AppCard';
+import { EmptyState } from '../../../components/ui/EmptyState';
+import { ReportingNavigation } from '../../../components/escalation/ReportingNavigation';
 import { AppButton } from '../../../components/ui/AppButton';
 import { escalationClient } from '../../../components/escalation/HandoverAction';
 import {
@@ -12,9 +21,10 @@ import type {
   FallbackReport,
   FallbackReportListItem,
 } from '../../../src/generated/types.gen';
-import { foundations } from '../../../src/design/theme';
 
 export default function ReviewedReports() {
+  const { width } = useWindowDimensions();
+  const wide = width >= 1060;
   const [reports, setReports] = useState<FallbackReportListItem[]>();
   const [report, setReport] = useState<FallbackReport>();
   const [error, setError] = useState(false);
@@ -67,59 +77,61 @@ export default function ReviewedReports() {
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.content}>
-      <Text accessibilityRole="header" variant="headlineSmall">
-        Report di fallback
-      </Text>
+    <AppPage>
+      <PageHeading
+        title="Report di fallback"
+        description="Consulta gli interventi gestiti in assenza di un Supervisor."
+      />
+      <ReportingNavigation active="fallback" />
       {error ? (
         <Text accessibilityRole="alert">Impossibile caricare il report.</Text>
       ) : null}
-      {reports?.length === 0 ? <Text>Nessun report disponibile.</Text> : null}
-      {reports?.map((item) => (
-        <View key={item.reportId} style={styles.row}>
-          <Text>{new Date(item.recordedAt).toLocaleString('it-IT')}</Text>
-          <Text>{item.reviewed ? 'Revisionato' : 'Da revisionare'}</Text>
-          <AppButton
-            kind="secondary"
-            disabled={busy}
-            onPress={() => void read(item.reportId)}
-          >
-            Apri report
-          </AppButton>
-        </View>
-      ))}
-      {report ? (
-        <>
-          <Text variant="titleMedium">Azioni svolte</Text>
-          <Text>{report.actionsTaken}</Text>
-          <Text variant="titleMedium">Motivazioni</Text>
-          <Text>{report.decisionReasons}</Text>
-          {!report.reviewed ? (
-            <AppButton
-              disabled={busy}
-              onPress={() => void read(report.reportId, true)}
-            >
-              Segna come revisionato
-            </AppButton>
+      <View style={wide ? layoutStyles.columns : layoutStyles.stack}>
+        <View style={[layoutStyles.stack, wide && layoutStyles.mainColumn]}>
+          {reports?.length === 0 ? (
+            <AppCard>
+              <EmptyState
+                title="Nessun report disponibile"
+                icon="file-document-outline"
+              />
+            </AppCard>
           ) : null}
-        </>
-      ) : null}
-    </ScrollView>
+          {reports?.map((item) => (
+            <AppCard key={item.reportId}>
+              <SectionHeading
+                title={item.reviewed ? 'Revisionato' : 'Da revisionare'}
+                description={new Date(item.recordedAt).toLocaleString('it-IT')}
+                icon="file-document-outline"
+              />
+              <AppButton
+                kind="secondary"
+                disabled={busy}
+                onPress={() => void read(item.reportId)}
+              >
+                Apri report
+              </AppButton>
+            </AppCard>
+          ))}
+        </View>
+        {report ? (
+          <View style={wide && layoutStyles.sideColumn}>
+            <AppCard tone="brand">
+              <Text variant="titleMedium">Azioni svolte</Text>
+              <Text>{report.actionsTaken}</Text>
+              <Text variant="titleMedium">Motivazioni</Text>
+              <Text>{report.decisionReasons}</Text>
+              {!report.reviewed ? (
+                <AppButton
+                  disabled={busy}
+                  onPress={() => void read(report.reportId, true)}
+                >
+                  Segna come revisionato
+                </AppButton>
+              ) : null}
+            </AppCard>
+          </View>
+        ) : null}
+      </View>
+    </AppPage>
   );
 }
-
-const styles = StyleSheet.create({
-  content: {
-    width: '100%',
-    maxWidth: 760,
-    alignSelf: 'center',
-    padding: foundations.space.l,
-    gap: foundations.space.m,
-  },
-  row: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: foundations.space.m,
-  },
-});

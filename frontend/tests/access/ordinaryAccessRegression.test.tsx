@@ -21,6 +21,7 @@ import {
 import { theme } from '../../src/design/theme';
 import { createClient } from '../../src/generated/client';
 import {
+  admitGuest,
   getAccessInformation,
   getAccessSession,
   logout,
@@ -53,6 +54,7 @@ jest.mock('../../src/auth/session', () => ({
   clearPendingBinding: jest.fn(),
 }));
 jest.mock('../../src/generated/sdk.gen', () => ({
+  admitGuest: jest.fn(),
   getAccessInformation: jest.fn(),
   getAccessSession: jest.fn(),
   startOrdinaryAccess: jest.fn(),
@@ -323,3 +325,62 @@ it.each([
     });
   },
 );
+
+it('RF_GA_2 · changing to guest access clears the unconfirmed parental step', async () => {
+  const challenge: AccessOutcome = {
+    status: 'PARENTAL_AUTHORIZATION_REQUIRED',
+    accessChallengeId: challengeId,
+  };
+  let release: () => void = () => undefined;
+  jest.mocked(startOrdinaryAccess).mockReturnValueOnce(
+    new Promise<ReturnType<typeof result<AccessOutcome>>>((resolve) => {
+      release = () => resolve(result(challenge));
+    }),
+  );
+
+  await withScreen(<AccessInformation />, async () => {
+    await begin('Da 14 a 17 anni');
+    const difficulty = screen.getByRole('checkbox', {
+      name: /^Coinvolgere un genitore/,
+    });
+    expect(difficulty).toBeDisabled();
+    expect(
+      screen.queryByRole('button', { name: 'Continua in modalità ospite' }),
+    ).toBeNull();
+    release();
+
+    await screen.findByRole('button', {
+      name: 'Verifica autorizzazione genitore/tutore',
+    });
+    expect(
+      screen.queryByRole('button', { name: 'Continua con SPID (simulazione)' }),
+    ).toBeNull();
+    await fireEvent.press(difficulty);
+    expect(
+      screen.getByRole('button', { name: 'Continua in modalità ospite' }),
+    ).toBeEnabled();
+    expect(
+      screen.queryByRole('button', {
+        name: 'Verifica autorizzazione genitore/tutore',
+      }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: 'Continua con SPID (simulazione)' }),
+    ).toBeNull();
+    expect(requestParentalAuthorization).not.toHaveBeenCalled();
+    expect(admitGuest).not.toHaveBeenCalled();
+    expect(router.replace).not.toHaveBeenCalled();
+
+    await fireEvent.press(
+      screen.getByRole('checkbox', { name: /^Coinvolgere un genitore/ }),
+    );
+    expect(
+      screen.getByRole('button', { name: 'Continua con SPID (simulazione)' }),
+    ).toBeEnabled();
+    expect(
+      screen.queryByRole('button', {
+        name: 'Verifica autorizzazione genitore/tutore',
+      }),
+    ).toBeNull();
+  });
+});

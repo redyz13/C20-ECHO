@@ -4,7 +4,8 @@ import {
   Roboto_600SemiBold,
   useFonts,
 } from '@expo-google-fonts/roboto';
-import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons';
+import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons/static';
+import materialIconFont from '@react-native-vector-icons/material-design-icons/fonts/MaterialDesignIcons.ttf';
 import materialGlyphs from '@react-native-vector-icons/material-design-icons/glyphmaps/MaterialDesignIcons.json';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { type ComponentProps, type PropsWithChildren, useState } from 'react';
@@ -27,6 +28,7 @@ const iconSettings: NonNullable<
       color={color}
       style={{ transform: [{ scaleX: direction === 'rtl' ? -1 : 1 }] }}
       accessible={false}
+      aria-hidden
     />
   ),
 };
@@ -39,6 +41,7 @@ export function EchoProviders({ children }: PropsWithChildren) {
     Roboto_400: Roboto_400Regular,
     Roboto_500: Roboto_500Medium,
     Roboto_600: Roboto_600SemiBold,
+    MaterialDesignIcons: materialIconFont,
   });
 
   return (

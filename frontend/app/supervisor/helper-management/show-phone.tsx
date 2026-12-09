@@ -1,12 +1,17 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet } from 'react-native';
+import { View } from 'react-native';
 import { Text } from 'react-native-paper';
+import {
+  AppPage,
+  PageHeading,
+  layoutStyles,
+} from '../../../components/layouts/AppPage';
+import { AppCard } from '../../../components/ui/AppCard';
 import { AppButton } from '../../../components/ui/AppButton';
 import { StatusBanner } from '../../../components/ui/StatusBanner';
 import { getRestClient } from '../../../src/api/client';
 import { getHelperContact } from '../../../src/generated/sdk.gen';
-import { colors, foundations } from '../../../src/design/theme';
 
 export default function ShowPhone() {
   const { helperId } = useLocalSearchParams<{ helperId: string }>();
@@ -44,34 +49,27 @@ export default function ShowPhone() {
   }, [helperId]);
 
   return (
-    <ScrollView contentContainerStyle={styles.content}>
-      <Text
-        accessibilityRole="header"
-        variant="headlineSmall"
-        style={styles.title}
-      >
-        Contatto Helper
-      </Text>
-      {error ? (
-        <StatusBanner
-          title="Contatto non disponibile"
-          message={error}
-          tone="error"
-        />
-      ) : null}
-      <Text>
-        {phone
-          ? `Telefono simulato (non contattabile): ${phone}`
-          : 'Nessun numero è disponibile per questo Helper. La richiesta autorizzata è stata registrata.'}
-      </Text>
-      <AppButton kind="secondary" onPress={() => router.back()}>
-        Torna alla gestione Helper
-      </AppButton>
-    </ScrollView>
+    <AppPage narrow>
+      <PageHeading title="Contatto Helper" />
+      <AppCard>
+        {error ? (
+          <StatusBanner
+            title="Contatto non disponibile"
+            message={error}
+            tone="error"
+          />
+        ) : null}
+        <Text variant={phone ? 'titleMedium' : 'bodyMedium'}>
+          {phone
+            ? `Telefono simulato (non contattabile): ${phone}`
+            : 'Nessun numero è disponibile per questo Helper. La richiesta autorizzata è stata registrata.'}
+        </Text>
+        <View style={layoutStyles.actions}>
+          <AppButton kind="secondary" onPress={() => router.back()}>
+            Torna alla gestione Helper
+          </AppButton>
+        </View>
+      </AppCard>
+    </AppPage>
   );
 }
-
-const styles = StyleSheet.create({
-  content: { gap: foundations.space.m, padding: foundations.space.l },
-  title: { color: colors.text },
-});

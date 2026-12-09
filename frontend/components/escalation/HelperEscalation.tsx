@@ -54,7 +54,9 @@ export function HelperEscalation({
         message={
           escalation.status === 'PENDING_CONFIRMATION'
             ? 'In attesa del Supervisor. Puoi continuare ad ascoltare.'
-            : 'Il Supervisor è intervenuto. Puoi continuare la conversazione.'
+            : escalation.status === 'RESOLVED'
+              ? 'Intervento concluso. Puoi proseguire o terminare la sessione.'
+              : 'Il Supervisor ha preso in carico l’intervento. Continua l’ascolto.'
         }
       />
     );
@@ -83,6 +85,7 @@ export function HelperEscalation({
           </Text>
           <TextInput
             label="Azioni svolte"
+            accessibilityLabel="Azioni svolte"
             value={actions}
             onChangeText={setActions}
             multiline
@@ -91,6 +94,7 @@ export function HelperEscalation({
           />
           <TextInput
             label="Motivazioni"
+            accessibilityLabel="Motivazioni"
             value={reasons}
             onChangeText={setReasons}
             multiline

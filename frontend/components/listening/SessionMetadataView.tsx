@@ -1,6 +1,11 @@
 import { router, useNavigation } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import {
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import {
   Dialog,
   Portal,
@@ -8,6 +13,7 @@ import {
   Text,
   TextInput,
 } from 'react-native-paper';
+import { IconBadge } from '../ui/IconBadge';
 import { AppButton } from '../ui/AppButton';
 import { SessionLayout } from '../layouts/SessionLayout';
 import { HelperEscalation } from '../escalation/HelperEscalation';
@@ -58,6 +64,9 @@ export function SessionMetadataView({
   sessionId?: string;
   role: SessionRole;
 }) {
+  const { width } = useWindowDimensions();
+  const wide = width >= foundations.breakpoints.expanded;
+  const messagesView = useRef<ScrollView>(null);
   const [session, setSession] = useState<SessionView>();
   const [loading, setLoading] = useState(Boolean(sessionId));
   const [busy, setBusy] = useState(false);
@@ -238,35 +247,37 @@ export function SessionMetadataView({
       />
     );
 
+  const voice = channel === 'AUDIO';
+  const connected = status === 'connected';
+  const showContext = Boolean(
+    error || session.closureAllowed === false || session.escalationStatus,
+  );
+  const channelTitle =
+    session.channel === 'CHAT' ? 'Chat di ascolto' : 'Chiamata di ascolto';
+
   return (
     <SessionLayout
-      actionRegion={
-        activeId && role === 'helper' ? (
-          <View style={styles.actions}>
-            <AppButton
-              kind="critical"
-              disabled={busy || session.closureAllowed === false}
-              onPress={() => void escalate()}
-            >
-              Safe Escalation
-            </AppButton>
-          </View>
-        ) : undefined
-      }
-    >
-      <View style={styles.content}>
+      header={
         <View style={styles.heading}>
+          <IconBadge
+            icon={voice ? 'microphone-outline' : 'account-outline'}
+            size={44}
+          />
           <View style={styles.identity}>
-            <Text accessibilityRole="header" variant="headlineSmall">
+            <Text
+              accessibilityRole="header"
+              variant="titleLarge"
+              numberOfLines={2}
+            >
               {session.peerNickname}
             </Text>
-            <Text>
-              {session.channel === 'CHAT'
-                ? 'Chat di ascolto'
-                : 'Chiamata di ascolto'}
+            <Text style={styles.muted} variant="bodySmall">
+              {channelTitle}
             </Text>
             {role === 'helper' && session.callerIsMinor ? (
-              <Text>Caller minorenne</Text>
+              <Text style={styles.muted} variant="bodySmall">
+                Caller minorenne
+              </Text>
             ) : null}
           </View>
           {activeId ? (
@@ -279,13 +290,37 @@ export function SessionMetadataView({
             </AppButton>
           ) : null}
         </View>
-        {error ? (
-          <StatusBanner title="Sessione" message={error} tone="error" />
-        ) : null}
-        {activeId ? (
-          <>
+      }
+      actionRegion={
+        activeId && role === 'helper' ? (
+          <AppButton
+            kind="critical"
+            icon="shield-alert-outline"
+            disabled={busy || session.closureAllowed === false}
+            onPress={() => void escalate()}
+          >
+            Safe Escalation
+          </AppButton>
+        ) : undefined
+      }
+    >
+      {activeId ? (
+        <View style={[styles.active, wide && styles.activeWide]}>
+          <ScrollView
+            style={[
+              styles.context,
+              wide ? styles.contextWide : !showContext && styles.contextHidden,
+            ]}
+            contentContainerStyle={styles.contextContent}
+            keyboardShouldPersistTaps="handled"
+          >
+            {error ? (
+              <StatusBanner title="Sessione" message={error} tone="error" />
+            ) : null}
             {session.closureAllowed === false ? (
-              <Text>Chiusura della sessione sospesa.</Text>
+              <Text style={styles.notice} accessibilityLiveRegion="polite">
+                Chiusura della sessione sospesa.
+              </Text>
             ) : null}
             {session.escalationStatus ? (
               <HelperEscalation
@@ -293,56 +328,109 @@ export function SessionMetadataView({
                 escalation={session.escalationStatus}
               />
             ) : null}
-            <Text accessibilityLiveRegion="polite">
-              {channel === 'AUDIO' && !started
-                ? 'Il microfono è spento'
-                : connectionLabel[status]}
-            </Text>
-            {mediaError ? (
-              <Text accessibilityRole="alert">{mediaError}</Text>
+            {wide ? (
+              <>
+                <Text accessibilityRole="header" variant="titleMedium">
+                  Durante l’ascolto
+                </Text>
+                <Text style={styles.muted}>
+                  Tu e l’altra persona usate uno pseudonimo. I contenuti della
+                  conversazione non vengono conservati in modo permanente.
+                </Text>
+              </>
             ) : null}
-            {channel === 'AUDIO' && !started ? (
-              <AppButton
-                onPress={() => {
-                  setMediaError(undefined);
-                  setStarted(true);
-                }}
+          </ScrollView>
+          <View style={styles.communication}>
+            <View style={styles.connection}>
+              <View style={[styles.dot, connected && styles.on]} />
+              <Text
+                accessibilityLiveRegion="polite"
+                style={connected ? styles.online : styles.muted}
+                variant="labelMedium"
               >
-                Attiva microfono
-              </AppButton>
-            ) : null}
-            {audioBlocked ? (
-              <AppButton
-                onPress={() =>
-                  void peer.current
-                    ?.playAudio()
-                    .catch(() => setAudioBlocked(true))
-                }
+                {voice && !started
+                  ? 'Il microfono è spento'
+                  : connectionLabel[status]}
+              </Text>
+            </View>
+            {voice ? (
+              <ScrollView
+                contentContainerStyle={styles.voice}
+                keyboardShouldPersistTaps="handled"
               >
-                Ascolta l’audio
-              </AppButton>
-            ) : null}
-            {channel === 'CHAT' ? (
+                <IconBadge
+                  icon={started ? 'microphone-outline' : 'microphone-off'}
+                  size={64}
+                />
+                <Text variant="headlineSmall">{channelTitle}</Text>
+                {!started ? (
+                  <Text style={styles.muted}>
+                    Consenti l’accesso al microfono per parlare.
+                  </Text>
+                ) : null}
+                {mediaError ? (
+                  <Text accessibilityRole="alert" style={styles.notice}>
+                    {mediaError}
+                  </Text>
+                ) : null}
+                {!started ? (
+                  <AppButton
+                    icon="microphone-outline"
+                    onPress={() => {
+                      setMediaError(undefined);
+                      setStarted(true);
+                    }}
+                  >
+                    Attiva microfono
+                  </AppButton>
+                ) : null}
+                {audioBlocked ? (
+                  <AppButton
+                    onPress={() =>
+                      void peer.current
+                        ?.playAudio()
+                        .catch(() => setAudioBlocked(true))
+                    }
+                  >
+                    Ascolta l’audio
+                  </AppButton>
+                ) : null}
+              </ScrollView>
+            ) : (
               <>
                 <ScrollView
+                  ref={messagesView}
                   style={styles.chat}
-                  nestedScrollEnabled
+                  contentContainerStyle={styles.messages}
+                  onContentSizeChange={() =>
+                    messagesView.current?.scrollToEnd({ animated: false })
+                  }
                   keyboardShouldPersistTaps="handled"
+                  accessibilityLabel="Conversazione"
                 >
-                  {messages.map((message) => (
-                    <View
-                      key={message.id}
-                      style={[
-                        styles.message,
-                        message.own ? styles.own : undefined,
-                      ]}
-                    >
-                      <Text variant="labelMedium">
-                        {message.own ? 'Tu' : session.peerNickname}
+                  {messages.length === 0 ? (
+                    <View style={styles.empty}>
+                      <IconBadge icon="message-text-outline" />
+                      <Text variant="titleMedium">La chat inizia qui</Text>
+                      <Text style={styles.muted}>
+                        Scrivi quando ti senti pronto a parlare.
                       </Text>
-                      <Text selectable>{message.text}</Text>
                     </View>
-                  ))}
+                  ) : (
+                    messages.map((message) => (
+                      <View
+                        key={message.id}
+                        style={[styles.message, message.own && styles.own]}
+                      >
+                        <Text variant="labelMedium" style={styles.author}>
+                          {message.own ? 'Tu' : session.peerNickname}
+                        </Text>
+                        <Text selectable variant="bodyMedium">
+                          {message.text}
+                        </Text>
+                      </View>
+                    ))
+                  )}
                 </ScrollView>
                 <View style={styles.composer}>
                   <TextInput
@@ -355,7 +443,7 @@ export function SessionMetadataView({
                     style={styles.input}
                   />
                   <AppButton
-                    disabled={!draft.trim() || status !== 'connected'}
+                    disabled={!draft.trim() || !connected}
                     onPress={() => {
                       const sent = peer.current?.send(draft);
                       setSendError(!sent);
@@ -366,155 +454,232 @@ export function SessionMetadataView({
                   </AppButton>
                 </View>
                 {sendError ? (
-                  <Text accessibilityRole="alert">
+                  <Text accessibilityRole="alert" style={styles.sendError}>
                     Messaggio non inviato. Riprova.
                   </Text>
                 ) : null}
               </>
-            ) : null}
-          </>
-        ) : (
-          <>
-            <Text accessibilityLiveRegion="polite" variant="titleMedium">
-              {session.status === 'INTERRUPTED'
-                ? 'Connessione scaduta'
-                : 'Sessione terminata'}
-            </Text>
-            {feedbackPending ? (
-              <>
-                <Text variant="titleMedium">Com’è andata la sessione?</Text>
-                <Text>Il feedback è obbligatorio ed è anonimo.</Text>
-                <View
-                  accessibilityLabel="Valutazione da 1 a 5"
-                  style={styles.rating}
-                >
-                  {[1, 2, 3, 4, 5].map((value) => (
-                    <AppButton
-                      key={value}
-                      accessibilityLabel={`Valutazione ${value} su 5`}
-                      kind={rating === value ? 'primary' : 'secondary'}
-                      onPress={() => setRating(value)}
-                    >
-                      {String(value)}
-                    </AppButton>
-                  ))}
-                </View>
-                <RadioButton.Group
-                  value={issue ?? 'NONE'}
-                  onValueChange={(value) =>
-                    setIssue(value as FeedbackSubmission['issue'])
-                  }
-                >
-                  <RadioButton.Item label="Nessuna segnalazione" value="NONE" />
-                  <RadioButton.Item
-                    label="Problema tecnico"
-                    value="TECHNICAL_PROBLEM"
-                  />
-                  <RadioButton.Item
-                    label="Interruzione volontaria non concordata"
-                    value="NON_AGREED_DISCONNECTION"
-                  />
-                </RadioButton.Group>
-                <AppButton disabled={busy} onPress={() => void sendFeedback()}>
-                  Invia feedback
-                </AppButton>
-              </>
-            ) : (
-              <>
-                {submitted ? (
-                  <Text accessibilityLiveRegion="polite">
-                    Feedback registrato.
-                  </Text>
-                ) : null}
-                {reported ? (
-                  <Text accessibilityLiveRegion="polite">
-                    Segnalazione inviata.
-                  </Text>
-                ) : null}
-                {role === 'helper' && session.sapSession && !reported ? (
-                  <AppButton
-                    kind="secondary"
-                    disabled={busy}
-                    onPress={() => void reportMisuse()}
-                  >
-                    Segnala uso improprio del SAP
-                  </AppButton>
-                ) : null}
-                <AppButton
-                  onPress={() =>
-                    router.replace(
-                      role === 'guest'
-                        ? '/guest'
-                        : role === 'caller'
-                          ? '/caller'
-                          : '/helper',
-                    )
-                  }
-                >
-                  Torna alla home
-                </AppButton>
-              </>
             )}
-          </>
-        )}
-        <Portal>
-          <Dialog visible={confirm} onDismiss={() => setConfirm(false)}>
-            <Dialog.Title>Terminare la sessione?</Dialog.Title>
-            <Dialog.Actions>
-              <AppButton kind="secondary" onPress={() => setConfirm(false)}>
-                Continua
+          </View>
+        </View>
+      ) : (
+        <ScrollView
+          contentContainerStyle={styles.ended}
+          keyboardShouldPersistTaps="handled"
+        >
+          {error ? (
+            <StatusBanner title="Sessione" message={error} tone="error" />
+          ) : null}
+          <Text accessibilityLiveRegion="polite" variant="titleMedium">
+            {session.status === 'INTERRUPTED'
+              ? 'Connessione scaduta'
+              : 'Sessione terminata'}
+          </Text>
+          {feedbackPending ? (
+            <>
+              <Text variant="titleMedium">Com’è andata la sessione?</Text>
+              <Text>Il feedback è obbligatorio ed è anonimo.</Text>
+              <View
+                accessibilityLabel="Valutazione da 1 a 5"
+                style={styles.rating}
+              >
+                {[1, 2, 3, 4, 5].map((value) => (
+                  <AppButton
+                    key={value}
+                    accessibilityLabel={`Valutazione ${value} su 5`}
+                    kind={rating === value ? 'primary' : 'secondary'}
+                    onPress={() => setRating(value)}
+                  >
+                    {String(value)}
+                  </AppButton>
+                ))}
+              </View>
+              <RadioButton.Group
+                value={issue ?? 'NONE'}
+                onValueChange={(value) =>
+                  setIssue(value as FeedbackSubmission['issue'])
+                }
+              >
+                <RadioButton.Item label="Nessuna segnalazione" value="NONE" />
+                <RadioButton.Item
+                  label="Problema tecnico"
+                  value="TECHNICAL_PROBLEM"
+                />
+                <RadioButton.Item
+                  label="Interruzione volontaria non concordata"
+                  value="NON_AGREED_DISCONNECTION"
+                />
+              </RadioButton.Group>
+              <AppButton disabled={busy} onPress={() => void sendFeedback()}>
+                Invia feedback
               </AppButton>
-              <AppButton kind="critical" onPress={() => void endSession()}>
-                Conferma chiusura
+            </>
+          ) : (
+            <>
+              {submitted ? (
+                <Text accessibilityLiveRegion="polite">
+                  Feedback registrato.
+                </Text>
+              ) : null}
+              {reported ? (
+                <Text accessibilityLiveRegion="polite">
+                  Segnalazione inviata.
+                </Text>
+              ) : null}
+              {role === 'helper' && session.sapSession && !reported ? (
+                <AppButton
+                  kind="secondary"
+                  disabled={busy}
+                  onPress={() => void reportMisuse()}
+                >
+                  Segnala uso improprio del SAP
+                </AppButton>
+              ) : null}
+              <AppButton
+                onPress={() =>
+                  router.replace(
+                    role === 'guest'
+                      ? '/guest'
+                      : role === 'caller'
+                        ? '/caller'
+                        : '/helper',
+                  )
+                }
+              >
+                Torna alla home
               </AppButton>
-            </Dialog.Actions>
-          </Dialog>
-        </Portal>
-      </View>
+            </>
+          )}
+        </ScrollView>
+      )}
+      <Portal>
+        <Dialog visible={confirm} onDismiss={() => setConfirm(false)}>
+          <Dialog.Title>Terminare la sessione?</Dialog.Title>
+          <Dialog.Actions>
+            <AppButton kind="secondary" onPress={() => setConfirm(false)}>
+              Continua
+            </AppButton>
+            <AppButton kind="critical" onPress={() => void endSession()}>
+              Conferma chiusura
+            </AppButton>
+          </Dialog.Actions>
+        </Dialog>
+      </Portal>
     </SessionLayout>
   );
 }
 
 const styles = StyleSheet.create({
-  actions: {
-    width: '100%',
-    maxWidth: 760,
-    alignSelf: 'center',
-    alignItems: 'flex-end',
-  },
-  content: {
-    width: '100%',
-    maxWidth: 760,
-    alignSelf: 'center',
-    padding: foundations.space.l,
-    gap: foundations.space.m,
-  },
   heading: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     alignItems: 'center',
+    gap: foundations.space.s,
+  },
+  identity: { flex: 1, minWidth: 0 },
+  active: { flex: 1, minHeight: 0 },
+  activeWide: { flexDirection: 'row-reverse' },
+  context: {
+    flexGrow: 0,
+    flexShrink: 1,
+    maxHeight: '37%',
+    backgroundColor: colors.softSurface,
+    borderBottomWidth: 1,
+    borderColor: colors.hairline,
+  },
+  contextHidden: { display: 'none' },
+  contextWide: {
+    width: '30%',
+    maxWidth: 330,
+    maxHeight: '100%',
+    flexShrink: 0,
+    borderLeftWidth: 1,
+    borderBottomWidth: 0,
+  },
+  contextContent: { padding: foundations.space.m, gap: foundations.space.m },
+  communication: {
+    flex: 1,
+    minHeight: 0,
+    minWidth: 0,
+    backgroundColor: colors.softSurface,
+  },
+  connection: {
+    flexDirection: 'row',
+    gap: foundations.space.s,
+    paddingVertical: foundations.space.s,
+    paddingHorizontal: foundations.space.l,
+    alignItems: 'center',
+    borderBottomWidth: 1,
+    borderColor: colors.hairline,
+    backgroundColor: colors.surface,
+  },
+  dot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: colors.controlBorder,
+  },
+  on: { backgroundColor: colors.success },
+  online: { color: colors.success },
+  muted: { color: colors.mutedText },
+  voice: {
+    flexGrow: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: foundations.space.xl,
     gap: foundations.space.m,
   },
-  identity: { flexGrow: 1 },
-  chat: { minHeight: 160, maxHeight: 380 },
+  empty: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    flexGrow: 1,
+    gap: foundations.space.s,
+    padding: foundations.space.l,
+  },
+  chat: { flex: 1, minHeight: 0 },
+  messages: {
+    flexGrow: 1,
+    padding: foundations.space.l,
+    gap: foundations.space.m,
+    justifyContent: 'flex-end',
+  },
   message: {
     alignSelf: 'flex-start',
-    maxWidth: '85%',
-    padding: foundations.space.s,
-    marginBottom: foundations.space.s,
-    borderRadius: 12,
-    backgroundColor: colors.background,
+    maxWidth: '80%',
+    paddingHorizontal: foundations.space.m,
+    paddingVertical: foundations.space.s,
+    borderRadius: foundations.radius.card,
+    backgroundColor: colors.surface,
+    borderWidth: 1,
+    borderColor: colors.hairline,
   },
-  own: { alignSelf: 'flex-end' },
+  own: {
+    alignSelf: 'flex-end',
+    backgroundColor: colors.tint,
+    borderColor: colors.tint,
+  },
+  author: { color: colors.primary },
   composer: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: foundations.space.s,
+    padding: foundations.space.m,
+    backgroundColor: colors.surface,
+    borderTopWidth: 1,
+    borderColor: colors.hairline,
   },
-  input: { flex: 1, minWidth: 0 },
-  rating: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: foundations.space.s,
+  input: { flex: 1, minWidth: 0, backgroundColor: colors.surface },
+  notice: { color: colors.warning },
+  sendError: {
+    color: colors.danger,
+    paddingHorizontal: foundations.space.m,
+    paddingBottom: foundations.space.s,
   },
+  ended: {
+    width: '100%',
+    maxWidth: 620,
+    alignSelf: 'center',
+    padding: foundations.space.xl,
+    gap: foundations.space.m,
+  },
+  rating: { flexDirection: 'row', flexWrap: 'wrap', gap: foundations.space.s },
 });

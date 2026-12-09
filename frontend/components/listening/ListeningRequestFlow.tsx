@@ -1,7 +1,15 @@
 import { Link, router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
-import { Checkbox, RadioButton, Text } from 'react-native-paper';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Checkbox, Text } from 'react-native-paper';
+import {
+  AppPage,
+  PageHeading,
+  SectionHeading,
+  layoutStyles,
+} from '../layouts/AppPage';
+import { AppCard } from '../ui/AppCard';
+import { ChoiceGroup, ChoiceRow } from '../ui/ChoiceList';
 import { AppButton } from '../ui/AppButton';
 import { AppField } from '../ui/AppField';
 import { EmptyState } from '../ui/EmptyState';
@@ -32,6 +40,8 @@ function utf16CodeUnitLength(value: string) {
 }
 
 export function ListeningRequestFlow({ mode }: { mode: CallerMode }) {
+  const { width } = useWindowDimensions();
+  const wide = width >= foundations.breakpoints.expanded;
   const [flow, setFlow] = useState<FlowState>('loading');
   const [categories, setCategories] = useState<ListeningCategory[]>([]);
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
@@ -153,7 +163,7 @@ export function ListeningRequestFlow({ mode }: { mode: CallerMode }) {
       return;
     }
     if (overLimit) {
-      setMessage('La descrizione non può superare 500 unità di codice UTF-16.');
+      setMessage('La descrizione può contenere al massimo 500 caratteri.');
       return;
     }
     setSubmitting(true);
@@ -189,9 +199,7 @@ export function ListeningRequestFlow({ mode }: { mode: CallerMode }) {
           setMessage('La richiesta attiva non è al momento raggiungibile.');
         }
       } else if (code === 'DESCRIPTION_TOO_LONG') {
-        setMessage(
-          'La descrizione non può superare 500 unità di codice UTF-16.',
-        );
+        setMessage('La descrizione può contenere al massimo 500 caratteri.');
       } else if (code === 'CATEGORY_REQUIRED') {
         setMessage('Seleziona almeno una categoria.');
       } else {
@@ -214,156 +222,174 @@ export function ListeningRequestFlow({ mode }: { mode: CallerMode }) {
   }
   if (flow === 'waiting') {
     return (
-      <ScrollView contentContainerStyle={styles.content}>
-        <Text
-          accessibilityRole="header"
-          variant="headlineSmall"
-          style={styles.title}
-        >
-          Richiesta in attesa
-        </Text>
-        <StatusBanner
-          title={reconnecting ? 'Riconnessione in corso' : 'Ricerca Helper'}
-          message={
-            reconnecting
-              ? 'La richiesta è stata inviata. Stiamo tentando di ripristinare lo stato di attesa.'
-              : 'La richiesta è stata inviata. Attendi una risposta; non è mostrata una stima del tempo.'
-          }
-          tone={reconnecting ? 'warning' : 'information'}
-        />
-        <Text>
-          Stato: {request?.status === 'WAITING' ? 'In attesa' : request?.status}
-        </Text>
-        <AppButton
-          kind="critical"
-          onPress={() =>
-            router.push({
-              pathname: `/${mode}/request/cancel`,
-              params: { requestId: request?.requestId ?? '' },
-            })
-          }
-        >
-          Annulla richiesta
-        </AppButton>
-      </ScrollView>
+      <AppPage narrow>
+        <PageHeading title="Richiesta in attesa" />
+        <AppCard>
+          <StatusBanner
+            title={reconnecting ? 'Riconnessione in corso' : 'Ricerca Helper'}
+            message={
+              reconnecting
+                ? 'La richiesta è stata inviata. Stiamo recuperando lo stato.'
+                : 'Stiamo cercando una persona disponibile ad ascoltarti.'
+            }
+            tone={reconnecting ? 'warning' : 'information'}
+          />
+          <View style={layoutStyles.actions}>
+            <AppButton
+              kind="critical"
+              onPress={() =>
+                router.push({
+                  pathname: `/${mode}/request/cancel`,
+                  params: { requestId: request?.requestId ?? '' },
+                })
+              }
+            >
+              Annulla richiesta
+            </AppButton>
+          </View>
+        </AppCard>
+      </AppPage>
     );
   }
   if (flow === 'unassigned') {
     return (
-      <ScrollView contentContainerStyle={styles.content}>
-        <EmptyState
-          title="Nessun Helper disponibile"
-          message="Al momento non è stato possibile assegnare la richiesta. Puoi riprovare più tardi, consultare le risorse informative o contattare un servizio qualificato."
-        />
-        <Link href="/guide/" asChild>
-          <AppButton kind="secondary">Risorse informative</AppButton>
-        </Link>
-        <AppButton onPress={() => setFlow('form')}>
-          Invia una nuova richiesta
-        </AppButton>
-      </ScrollView>
+      <AppPage narrow>
+        <PageHeading title="Richiesta di ascolto" />
+        <AppCard>
+          <EmptyState
+            title="Nessun Helper disponibile"
+            message="Puoi riprovare più tardi o consultare la guida per orientarti."
+          />
+          <View style={layoutStyles.actions}>
+            <AppButton onPress={() => setFlow('form')}>
+              Invia una nuova richiesta
+            </AppButton>
+            <Link href="/guide/" asChild>
+              <AppButton kind="secondary">Risorse informative</AppButton>
+            </Link>
+          </View>
+        </AppCard>
+      </AppPage>
     );
   }
   if (flow === 'cancelled') {
     return (
-      <ScrollView contentContainerStyle={styles.content}>
+      <AppPage narrow>
         <StatusBanner
           title="Richiesta annullata"
-          message="La richiesta è stata annullata. Puoi tornare alla schermata iniziale."
-          tone="information"
+          message="Puoi tornare alla tua area."
         />
-        <Link href={`/${mode}/`} asChild>
-          <AppButton>Vai alla schermata iniziale</AppButton>
-        </Link>
-      </ScrollView>
+        <View style={layoutStyles.actions}>
+          <Link href={`/${mode}/`} asChild>
+            <AppButton>Vai alla schermata iniziale</AppButton>
+          </Link>
+        </View>
+      </AppPage>
     );
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.content}>
-      <Text
-        accessibilityRole="header"
-        variant="headlineSmall"
-        style={styles.title}
-      >
-        Richiesta di ascolto
-      </Text>
-      <Text>Seleziona una o più categorie tematiche.</Text>
-      {categories.map((category) => (
-        <Checkbox.Item
-          key={category.categoryId}
-          label={category.label}
-          status={
-            selectedCategories.includes(category.categoryId)
-              ? 'checked'
-              : 'unchecked'
-          }
-          onPress={() => toggleCategory(category.categoryId)}
-          accessibilityLabel={category.label}
-        />
-      ))}
-      <AppField
-        label="Descrizione facoltativa"
-        value={description}
-        onChangeText={setDescription}
-        editable={!submitting}
-        multiline
-        error={
-          overLimit
-            ? 'La descrizione supera il limite di 500 unità di codice UTF-16.'
-            : undefined
-        }
+    <AppPage>
+      <PageHeading
+        title="Richiesta di ascolto"
+        description="Scegli di cosa parlare e come preferisci farlo."
       />
-      <Text accessibilityLiveRegion="polite" style={styles.counter}>
-        {descriptionLength}/500 unità di codice UTF-16
-      </Text>
-      <Text variant="titleMedium" style={styles.subtitle}>
-        Canale desiderato
-      </Text>
-      <RadioButton.Group
-        value={channel}
-        onValueChange={(value) => {
-          if (value === 'CHAT' || value === 'AUDIO') setChannel(value);
-        }}
-      >
-        <RadioButton.Item label="Chat" value="CHAT" />
-        <RadioButton.Item label="Audio" value="AUDIO" />
-      </RadioButton.Group>
-      {message ? (
-        <StatusBanner
-          title="Verifica la richiesta"
-          message={message}
-          tone="error"
-        />
-      ) : null}
-      <AppButton
-        disabled={submitting || selectedCategories.length === 0 || overLimit}
-        onPress={() => void submit()}
-      >
-        {submitting ? 'Invio in corso' : 'Invia richiesta'}
-      </AppButton>
-      <View style={styles.note}>
-        <Text style={styles.noteText}>
-          Il conteggio usa unità di codice UTF-16, come il limite verificato dal
-          server.
-        </Text>
+      <View style={wide ? layoutStyles.columns : layoutStyles.stack}>
+        <View style={wide && layoutStyles.mainColumn}>
+          <AppCard>
+            <SectionHeading
+              title="Di cosa vorresti parlare?"
+              description="Scegli una o più categorie."
+            />
+            <View style={styles.choices}>
+              {categories.map((category) => (
+                <Checkbox.Item
+                  key={category.categoryId}
+                  label={category.label}
+                  status={
+                    selectedCategories.includes(category.categoryId)
+                      ? 'checked'
+                      : 'unchecked'
+                  }
+                  onPress={() => toggleCategory(category.categoryId)}
+                  accessibilityLabel={category.label}
+                  position="leading"
+                  style={styles.category}
+                />
+              ))}
+            </View>
+            <View>
+              <AppField
+                label="Descrizione facoltativa"
+                value={description}
+                onChangeText={setDescription}
+                editable={!submitting}
+                multiline
+                error={
+                  overLimit
+                    ? 'Descrizione oltre il limite di 500 caratteri.'
+                    : undefined
+                }
+              />
+              <Text style={styles.counter}>{descriptionLength}/500</Text>
+            </View>
+            <View style={layoutStyles.divider} />
+            <SectionHeading title="Come preferisci parlare?" />
+            <ChoiceGroup
+              label="Canale di ascolto"
+              value={channel}
+              onChange={(value) => {
+                if (value === 'CHAT' || value === 'AUDIO') setChannel(value);
+              }}
+              style={styles.choices}
+            >
+              <ChoiceRow label="Chat" value="CHAT" disabled={submitting} />
+              <ChoiceRow label="Audio" value="AUDIO" disabled={submitting} />
+            </ChoiceGroup>
+            {message ? (
+              <StatusBanner
+                title="Verifica la richiesta"
+                message={message}
+                tone="error"
+              />
+            ) : null}
+            <View style={layoutStyles.actions}>
+              <AppButton
+                disabled={submitting || overLimit}
+                onPress={() => void submit()}
+              >
+                {submitting ? 'Invio in corso' : 'Invia richiesta'}
+              </AppButton>
+            </View>
+          </AppCard>
+        </View>
+        <View style={wide && layoutStyles.sideColumn}>
+          <AppCard tone="brand">
+            <SectionHeading title="Prima di inviare" icon="shield-account" />
+            <Text>
+              Evita di inserire nomi, recapiti o altri dati personali. Durante
+              l’ascolto userai uno pseudonimo.
+            </Text>
+            <View style={layoutStyles.divider} />
+            <Text style={layoutStyles.muted}>
+              Dopo l’invio puoi annullare la richiesta finché sei in attesa.
+            </Text>
+          </AppCard>
+        </View>
       </View>
-    </ScrollView>
+    </AppPage>
   );
 }
 
 const styles = StyleSheet.create({
-  content: {
-    gap: foundations.space.m,
-    padding: foundations.space.l,
+  choices: { flexDirection: 'row', flexWrap: 'wrap', gap: foundations.space.s },
+  category: {
+    minHeight: 48,
+    paddingHorizontal: foundations.space.s,
   },
-  title: { color: colors.text },
-  subtitle: { color: colors.text },
-  counter: { color: colors.mutedText, textAlign: 'right' },
-  note: {
-    borderLeftColor: colors.controlBorder,
-    borderLeftWidth: 3,
-    paddingLeft: foundations.space.s,
+  counter: {
+    color: colors.mutedText,
+    textAlign: 'right',
+    marginTop: foundations.space.xs,
   },
-  noteText: { color: colors.mutedText },
 });
