@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
 import java.util.UUID;
 import org.c20.echo.config.SecurityConfiguration;
+import org.c20.echo.escalation.EscalationService;
 import org.c20.echo.requests.ListeningRequest;
 import org.c20.echo.requests.ListeningRequestRepository;
 import org.c20.echo.requests.RequestTransitionService;
@@ -24,16 +25,19 @@ public class SessionController {
   private final ListeningRequestRepository requests;
   private final SessionParticipation participation;
   private final TurnCredentialService turn;
+  private final EscalationService escalation;
 
   public SessionController(
       RequestTransitionService transitions,
       ListeningRequestRepository requests,
       SessionParticipation participation,
-      TurnCredentialService turn) {
+      TurnCredentialService turn,
+      EscalationService escalation) {
     this.transitions = transitions;
     this.requests = requests;
     this.participation = participation;
     this.turn = turn;
+    this.escalation = escalation;
   }
 
   @GetMapping("/{sessionId}")
@@ -55,7 +59,9 @@ public class SessionController {
         session.getRequestId(),
         session.getDesiredChannel(),
         ordinaryCaller && "AWAITING_FEEDBACK".equals(request.getStatus()) ? Boolean.TRUE : null,
-        caller ? null : "SAP_GUEST".equals(request.getCallerMode()));
+        caller ? null : "SAP_GUEST".equals(request.getCallerMode()),
+        session.isEscalationActive() ? Boolean.FALSE : null,
+        caller ? null : escalation.helperView(sessionId));
   }
 
   @DeleteMapping("/{sessionId}")
@@ -92,5 +98,7 @@ public class SessionController {
       UUID requestId,
       String channel,
       Boolean feedbackRequired,
-      Boolean sapSession) {}
+      Boolean sapSession,
+      Boolean closureAllowed,
+      EscalationService.Summary escalationStatus) {}
 }

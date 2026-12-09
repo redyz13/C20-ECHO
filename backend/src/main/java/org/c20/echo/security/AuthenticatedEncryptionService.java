@@ -120,7 +120,8 @@ public final class AuthenticatedEncryptionService {
 
   public enum Purpose {
     IDENTITY,
-    PROFILE
+    PROFILE,
+    FALLBACK_REPORT
   }
 
   public record EncryptedValue(

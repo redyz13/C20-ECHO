@@ -73,6 +73,9 @@ public class AuditService {
       case CONTACT_DISCLOSURE -> SecurityConfiguration.requireAnyAuthority("ROLE_SUPERVISOR");
       case QUALIFICATION_READ, QUALIFICATION_UPDATE, FALLBACK_REPORT_REVIEW ->
           SecurityConfiguration.requireAnyAuthority("ROLE_SUPERVISOR");
+      case ESCALATION_COMPLETED ->
+          throw new org.springframework.security.access.AccessDeniedException(
+              "Only the escalation scheduler records procedure completion");
       case HANDOVER -> SecurityConfiguration.requireAnyAuthority("ROLE_HELPER", "ROLE_SUPERVISOR");
     }
   }
@@ -82,7 +85,7 @@ public class AuditService {
       case CONTACT_DISCLOSURE -> resourceType == ResourceType.HELPER;
       case QUALIFICATION_READ, QUALIFICATION_UPDATE ->
           resourceType == ResourceType.QUALIFICATION || resourceType == ResourceType.HELPER;
-      case HANDOVER -> resourceType == ResourceType.ESCALATION;
+      case HANDOVER, ESCALATION_COMPLETED -> resourceType == ResourceType.ESCALATION;
       case FALLBACK_REPORT_REVIEW -> resourceType == ResourceType.FALLBACK_REPORT;
     };
   }
@@ -92,6 +95,7 @@ public class AuditService {
     QUALIFICATION_READ,
     QUALIFICATION_UPDATE,
     HANDOVER,
+    ESCALATION_COMPLETED,
     FALLBACK_REPORT_REVIEW
   }
 
