@@ -263,6 +263,24 @@ PostgreSQL data is persisted through the `pgdata` Docker volume.
 The volume and local secret files are preserved during normal
 shutdown and subsequent builds.
 
+### Demo with synthetic data
+
+From the repository root, start the demo with `ECHO_DEMO_SEED=true python3 infra/local.py up` on macOS. In PowerShell, set `$env:ECHO_DEMO_SEED = 'true'` and run `python infra/local.py up`. Existing records are preserved.
+
+| Demo identity | What to try |
+|---|---|
+| Caller maggiorenne or Caller maggiorenne 2 | Request a text or audio session, then send anonymous feedback |
+| Caller minorenne 1 or 2 | Choose ages 14–17 and complete the simulated parental authorization |
+| Guest (Safe Access Path) | Choose ages 14–17, accept the notice and indicate that involving a parent or guardian is difficult |
+| Helper | Supports Ansia and Solitudine, including minors |
+| Helper 2 · Ansia adulti | Supports Ansia for adults |
+| Helper 3 · Solitudine | Supports Solitudine, including minors, with availability starting at 07:00 |
+| Supervisor or Supervisor 2 | Manage Helper qualifications, Safe Escalation and reports |
+
+Helper and Supervisor use the demo partner code `ECHO-PARTNER`. Open a separate browser profile for each participant, since tabs in the same profile share a session. For an audio session, enable the microphone on both sides.
+
+With an active Supervisor, trigger **Safe Escalation** from the Helper session and confirm it from the Supervisor area. With no available Supervisor, the Helper can continue the session, fill in a fallback report or simulate a handover. Use `ECHO_DEMO_HANDOVER=NEGATIVE` or `ECHO_DEMO_HANDOVER=ERROR` to demonstrate alternative outcomes and restart the stack. Restore `SUCCESS` for the confirmed outcome.
+
 ---
 
 ## 🛰️ GitHub Pages Deployment

@@ -1,5 +1,5 @@
 import { Link, usePathname, type Href } from 'expo-router';
-import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons';
+import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons/static';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Text } from 'react-native-paper';
 import { useState } from 'react';
@@ -53,27 +53,43 @@ const navigation: Record<EchoRole, NavigationItem[]> = {
   ],
 };
 
-export function RoleNavigation({ role }: { role: EchoRole }) {
+export function RoleNavigation({
+  role,
+  placement,
+}: {
+  role: EchoRole;
+  placement?: 'sidebar' | 'header' | 'bottom';
+}) {
   const pathname = usePathname();
   const { width } = useWindowDimensions();
   const [focusedHref, setFocusedHref] = useState<RoutePath | null>(null);
   const items = navigation[role];
   const sidebar =
-    (role === 'helper' || role === 'supervisor') &&
-    width >= foundations.breakpoints.expanded;
+    placement === 'sidebar' ||
+    (!placement &&
+      (role === 'helper' || role === 'supervisor') &&
+      width >= foundations.breakpoints.expanded);
+  const header = placement === 'header';
+  const currentPath = pathname.replace(/\/$/, '');
 
   return (
     <View
       style={[
         styles.navigation,
-        sidebar ? styles.sidebar : styles.bottomNavigation,
+        sidebar
+          ? styles.sidebar
+          : header
+            ? styles.headerNavigation
+            : styles.bottomNavigation,
       ]}
       role="navigation"
       accessibilityLabel={`Navigazione ${role}`}
     >
       {items.map((item) => {
+        const itemPath = item.href.replace(/\/$/, '');
         const selected =
-          pathname.replace(/\/$/, '') === item.href.replace(/\/$/, '');
+          currentPath === itemPath ||
+          (itemPath !== `/${role}` && currentPath.startsWith(`${itemPath}/`));
         return (
           <Link key={item.href} href={item.href} asChild>
             <Pressable
@@ -84,18 +100,27 @@ export function RoleNavigation({ role }: { role: EchoRole }) {
               onBlur={() => setFocusedHref(null)}
               style={StyleSheet.flatten([
                 styles.link,
+                !sidebar && !header && styles.bottomLink,
                 sidebar && styles.sidebarLink,
+                header && styles.headerLink,
                 selected && styles.selected,
                 focusedHref === item.href && styles.focused,
               ])}
             >
               <MaterialDesignIcons
                 name={item.icon}
-                size={22}
+                size={sidebar || header ? 20 : 21}
                 color={selected ? colors.primary : colors.mutedText}
                 accessible={false}
+                aria-hidden
               />
-              <Text style={[styles.label, selected && styles.selectedLabel]}>
+              <Text
+                style={[
+                  styles.label,
+                  (header || sidebar) && styles.desktopLabel,
+                  selected && styles.selectedLabel,
+                ]}
+              >
                 {item.label}
               </Text>
             </Pressable>
@@ -118,6 +143,11 @@ const styles = StyleSheet.create({
     justifyContent: 'space-around',
     paddingHorizontal: foundations.space.xs,
   },
+  headerNavigation: {
+    flexDirection: 'row',
+    width: 'auto',
+    gap: foundations.space.xs,
+  },
   sidebar: {
     alignItems: 'stretch',
     flexDirection: 'column',
@@ -125,7 +155,6 @@ const styles = StyleSheet.create({
     paddingVertical: foundations.space.m,
   },
   link: {
-    flex: 1,
     minWidth: 0,
     minHeight: foundations.minimumTarget,
     flexDirection: 'column',
@@ -134,16 +163,26 @@ const styles = StyleSheet.create({
     gap: foundations.space.xs,
     paddingHorizontal: foundations.space.xs,
     borderRadius: foundations.radius.input,
+    borderWidth: 2,
+    borderColor: 'transparent',
   },
+  bottomLink: { flex: 1 },
   sidebarLink: {
-    flex: 0,
     flexDirection: 'row',
     justifyContent: 'flex-start',
     gap: foundations.space.s,
     paddingHorizontal: foundations.space.m,
   },
-  selected: { backgroundColor: colors.background },
-  focused: { borderWidth: 2, borderColor: colors.primary },
+  headerLink: {
+    flexShrink: 0,
+    minWidth: 72,
+    flexDirection: 'row',
+    paddingHorizontal: foundations.space.m,
+    gap: foundations.space.s,
+  },
+  selected: { backgroundColor: colors.tint },
+  focused: { borderColor: colors.primary },
   label: { ...typography.caption, color: colors.mutedText },
+  desktopLabel: typography.label,
   selectedLabel: { color: colors.primary },
 });

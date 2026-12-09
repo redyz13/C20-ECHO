@@ -1,40 +1,55 @@
 import { Link } from 'expo-router';
-import { StyleSheet, View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 import { Text } from 'react-native-paper';
+import {
+  AppPage,
+  PageHeading,
+  SectionHeading,
+  layoutStyles,
+} from '../../components/layouts/AppPage';
 import { AppButton } from '../../components/ui/AppButton';
-import { StatusBanner } from '../../components/ui/StatusBanner';
-import { colors, foundations } from '../../src/design/theme';
+import { AppCard } from '../../components/ui/AppCard';
+import { foundations } from '../../src/design/theme';
 
 export default function GuestArea() {
+  const { width } = useWindowDimensions();
+  const wide = width >= foundations.breakpoints.expanded;
   return (
-    <View style={styles.content}>
-      <Text
-        accessibilityRole="header"
-        variant="headlineSmall"
-        style={styles.copy}
-      >
-        Area ospiti
-      </Text>
-      <Text variant="bodyLarge" style={styles.copy}>
-        Stai usando una sessione ospite pseudonima. Non è stato creato un
-        account registrato.
-      </Text>
-      <Link href="/guest/request/" asChild>
-        <AppButton>Richiedi ascolto</AppButton>
-      </Link>
-      <StatusBanner
-        title="Credenziale dell’installazione"
-        message="La restrizione è associata alla credenziale conservata in questo browser o in questa installazione dell’app. Cancellare i dati, reinstallare l’app o usare un profilo browser diverso può creare una nuova identità di installazione; non è una verifica del dispositivo fisico."
-      />
-    </View>
+    <AppPage>
+      <PageHeading title="Area ospiti" description="Safe Access Path" />
+      <View style={wide ? layoutStyles.columns : layoutStyles.stack}>
+        <View style={wide && layoutStyles.mainColumn}>
+          <AppCard tone="brand">
+            <SectionHeading
+              title="Uno spazio per parlare"
+              icon="message-text"
+              description="Puoi chiedere ascolto in chat o a voce. Durante la sessione userai uno pseudonimo."
+            />
+            <View style={layoutStyles.actions}>
+              <Link href="/guest/request/" asChild>
+                <AppButton icon="arrow-right">Richiedi ascolto</AppButton>
+              </Link>
+            </View>
+          </AppCard>
+        </View>
+        <View style={wide && layoutStyles.sideColumn}>
+          <AppCard>
+            <SectionHeading
+              title="Accesso associato a questo browser"
+              icon="shield-account"
+            />
+            <Text style={layoutStyles.muted}>
+              I limiti dell’accesso ospite si applicano a questo browser o a
+              questa installazione dell’app.
+            </Text>
+            <View style={layoutStyles.actions}>
+              <Link href="/guide/" asChild>
+                <AppButton kind="text">Leggi la guida</AppButton>
+              </Link>
+            </View>
+          </AppCard>
+        </View>
+      </View>
+    </AppPage>
   );
 }
-
-const styles = StyleSheet.create({
-  content: {
-    flex: 1,
-    gap: foundations.space.m,
-    padding: foundations.space.l,
-  },
-  copy: { color: colors.text },
-});

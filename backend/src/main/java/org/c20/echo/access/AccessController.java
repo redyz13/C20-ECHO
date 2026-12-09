@@ -235,8 +235,7 @@ public class AccessController {
       @NotBlank @Size(max = 40) String consentVersion,
       @NotBlank @Pattern(regexp = "SPID|CIE") String authenticationMethod,
       @Size(min = 1, max = 40) @Pattern(regexp = "[A-Za-z0-9_-]+") String entityCode,
-      @Pattern(
-              regexp = "CALLER_ADULT|CALLER_MINOR|HELPER_ADULT|SUPERVISOR_ADULT|SUPERVISOR_ADULT_2")
+      @Pattern(regexp = "(CALLER_(ADULT|MINOR)|HELPER_ADULT|SUPERVISOR_ADULT)(_[23])?")
           String demoIdentity) {}
 
   public record ParentalAuthorizationRequest(@NotNull UUID accessChallengeId) {}

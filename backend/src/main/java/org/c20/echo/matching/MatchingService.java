@@ -1,5 +1,6 @@
 package org.c20.echo.matching;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
@@ -223,28 +224,40 @@ public class MatchingService {
   public List<ProposalView> listForCurrentHelper() {
     UUID helperId = currentHelperId();
     Instant now = clock.instant();
-    return proposals.findPendingForHelper(helperId, now).stream()
-        .map(
-            proposal -> {
-              ListeningRequest request =
-                  requests
-                      .findById(proposal.getRequestId())
-                      .orElseThrow(RequestTransitionService.RequestNotFoundException::new);
-              if (!"WAITING".equals(request.getStatus())) {
-                return null;
-              }
-              return new ProposalView(
-                  proposal.getId(),
-                  request.getId(),
-                  proposal.getStatus(),
-                  proposal.getCreatedAt(),
-                  request.getCategoryIds().stream().sorted().toList(),
-                  request.getDescription(),
-                  request.getDesiredChannel(),
-                  proposal.getExpiresAt());
-            })
-        .filter(java.util.Objects::nonNull)
-        .toList();
+    List<ProposalView> views = new ArrayList<>();
+    for (MatchingProposal proposal : proposals.findPendingForHelper(helperId, now)) {
+      ListeningRequest request = requests.findById(proposal.getRequestId()).orElse(null);
+      if (request != null && "WAITING".equals(request.getStatus())) {
+        views.add(view(proposal, request, null));
+      }
+    }
+    sessions
+        .findFirstByHelperIdAndStatus(helperId, "ACTIVE")
+        .ifPresent(
+            session ->
+                proposals
+                    .findByRequestIdAndHelperId(session.getRequestId(), helperId)
+                    .ifPresent(
+                        proposal ->
+                            requests
+                                .findById(session.getRequestId())
+                                .ifPresent(
+                                    request ->
+                                        views.add(view(proposal, request, session.getId())))));
+    return List.copyOf(views);
+  }
+
+  private ProposalView view(MatchingProposal proposal, ListeningRequest request, UUID sessionId) {
+    return new ProposalView(
+        proposal.getId(),
+        request.getId(),
+        proposal.getStatus(),
+        proposal.getCreatedAt(),
+        request.getCategoryIds().stream().sorted().toList(),
+        sessionId == null ? request.getDescription() : null,
+        request.getDesiredChannel(),
+        proposal.getExpiresAt(),
+        sessionId);
   }
 
   @Transactional
@@ -447,6 +460,7 @@ public class MatchingService {
         ("listening-request:" + requestId + ":" + event).getBytes(StandardCharsets.UTF_8));
   }
 
+  @JsonInclude(JsonInclude.Include.NON_NULL)
   public record ProposalView(
       UUID proposalId,
       UUID requestId,
@@ -455,7 +469,8 @@ public class MatchingService {
       List<String> categoryIds,
       String description,
       String desiredChannel,
-      Instant expiresAt) {}
+      Instant expiresAt,
+      UUID sessionId) {}
 
   public record ProposalDecision(UUID proposalId, String status, UUID sessionId) {}
 

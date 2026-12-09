@@ -1,108 +1,115 @@
-import { Link, router } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet } from 'react-native';
+import { Link, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { useWindowDimensions, View } from 'react-native';
 import { Text } from 'react-native-paper';
+import { ActionCard } from '../../components/layouts/ActionCard';
+import {
+  AppPage,
+  PageHeading,
+  SectionHeading,
+  layoutStyles,
+} from '../../components/layouts/AppPage';
 import { AppButton } from '../../components/ui/AppButton';
-import { StatusBanner } from '../../components/ui/StatusBanner';
+import { AppCard } from '../../components/ui/AppCard';
 import { getRestClient } from '../../src/api/client';
-import { getAccessSession, logout } from '../../src/generated/sdk.gen';
-import type { AccessSession } from '../../src/generated/types.gen';
-import { colors, foundations } from '../../src/design/theme';
+import { readSessionCredential } from '../../src/auth/session';
+import { listMyEscalationAssignments } from '../../src/generated/sdk.gen';
 
 export default function SupervisorDashboard() {
-  const [session, setSession] = useState<AccessSession>();
-  const [error, setError] = useState<string>();
-  const [busy, setBusy] = useState(false);
+  const { width } = useWindowDimensions();
+  const wide = width >= 1060;
+  const [queue, setQueue] = useState<{ waiting: number; inProgress: number }>();
 
-  async function endSession() {
-    const client = getRestClient();
-    if (!client) return;
-    setBusy(true);
-    try {
-      await logout({ client, throwOnError: true });
-      router.replace('/');
-    } catch {
-      setError('Non è stato possibile chiudere la sessione. Riprova.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  useEffect(() => {
-    let active = true;
-    const client = getRestClient();
-    if (!client) {
-      void Promise.resolve().then(() => {
-        if (active) setError('Il servizio di accesso non è configurato.');
-      });
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      async function loadQueue() {
+        const client = getRestClient(await readSessionCredential());
+        if (!client) return;
+        try {
+          const { data } = await listMyEscalationAssignments({
+            client,
+            throwOnError: true,
+          });
+          if (active) {
+            setQueue({
+              waiting: data.filter(
+                (item) => item.status === 'PENDING_CONFIRMATION',
+              ).length,
+              inProgress: data.filter(
+                (item) =>
+                  item.status === 'ACTIVE' ||
+                  item.status === 'HANDOVER_PENDING' ||
+                  item.status === 'HANDOVER_CONFIRMED',
+              ).length,
+            });
+          }
+        } catch {
+          if (active) setQueue(undefined);
+        }
+      }
+      void loadQueue();
+      const timer = setInterval(() => void loadQueue(), 4500);
       return () => {
         active = false;
+        clearInterval(timer);
       };
-    }
-    void getAccessSession({ client, throwOnError: true })
-      .then(({ data }) => {
-        if (active && data.role === 'SUPERVISOR') setSession(data);
-        else if (active)
-          setError('La sessione non corrisponde al ruolo Supervisor.');
-      })
-      .catch(() => {
-        if (active) setError('Sessione non disponibile. Accedi di nuovo.');
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+    }, []),
+  );
 
   return (
-    <ScrollView contentContainerStyle={styles.content}>
-      <Text
-        accessibilityRole="header"
-        variant="headlineSmall"
-        style={styles.title}
-      >
-        Area Supervisor
-      </Text>
-      {error ? (
-        <StatusBanner
-          title="Sessione non disponibile"
-          message={error}
-          tone="error"
-        />
-      ) : null}
-      {session ? (
-        <Text>
-          Sessione verificata, valida fino al{' '}
-          {new Date(session.expiresAt).toLocaleString('it-IT')}.
-        </Text>
-      ) : null}
-      <Text>Gestisci le qualifiche Helper nell’affiliazione autorizzata.</Text>
-      <Link href="/supervisor/profile/" asChild>
-        <AppButton>Profilo Supervisor</AppButton>
-      </Link>
-      <Link href="/supervisor/helper-management/" asChild>
-        <AppButton kind="secondary">Gestione Helper</AppButton>
-      </Link>
-      <Link href="/supervisor/reporting/escalation" asChild>
-        <AppButton kind="secondary">Safe Escalation</AppButton>
-      </Link>
-      <Link href="/supervisor/reporting/reviewed" asChild>
-        <AppButton kind="secondary">Report di fallback</AppButton>
-      </Link>
-      <Link href="/supervisor/reporting/" asChild>
-        <AppButton kind="secondary">Segnalazioni</AppButton>
-      </Link>
-      <AppButton
-        kind="secondary"
-        disabled={busy}
-        onPress={() => void endSession()}
-      >
-        Esci
-      </AppButton>
-    </ScrollView>
+    <AppPage>
+      <PageHeading
+        title="Area Supervisor"
+        description="Interventi, segnalazioni e gestione degli Helper."
+      />
+      <View style={wide ? layoutStyles.columns : layoutStyles.stack}>
+        <View style={[layoutStyles.stack, wide && layoutStyles.mainColumn]}>
+          <AppCard tone="brand">
+            <SectionHeading
+              title="Safe Escalation"
+              icon="shield-alert-outline"
+              description="Prendi in carico le richieste di intervento a te assegnate."
+            />
+            {queue ? (
+              <View style={layoutStyles.actions}>
+                <Text variant="titleSmall">
+                  Da prendere in carico · {queue.waiting}
+                </Text>
+                <Text variant="titleSmall">In corso · {queue.inProgress}</Text>
+              </View>
+            ) : null}
+            <View style={layoutStyles.actions}>
+              <Link href="/supervisor/reporting/escalation" asChild>
+                <AppButton>Apri Safe Escalation</AppButton>
+              </Link>
+            </View>
+          </AppCard>
+          <ActionCard
+            title="Segnalazioni"
+            description="Esamina le segnalazioni assegnate alla supervisione."
+            icon="clipboard-text-outline"
+            href="/supervisor/reporting/"
+            action="Apri segnalazioni"
+          />
+        </View>
+        <View style={[layoutStyles.stack, wide && layoutStyles.sideColumn]}>
+          <ActionCard
+            title="Gestione Helper"
+            description="Cerca gli Helper idonei e verifica recapiti e qualifiche."
+            icon="account-group"
+            href="/supervisor/helper-management/"
+            action="Gestisci Helper"
+          />
+          <ActionCard
+            title="Report di fallback"
+            description="Consulta gli esiti e registra la revisione."
+            icon="file-document-outline"
+            href="/supervisor/reporting/reviewed"
+            action="Apri report di fallback"
+          />
+        </View>
+      </View>
+    </AppPage>
   );
 }
-
-const styles = StyleSheet.create({
-  content: { gap: foundations.space.m, padding: foundations.space.l },
-  title: { color: colors.text },
-});

@@ -1,28 +1,31 @@
 import { Link, router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { useWindowDimensions, View } from 'react-native';
 import { Text } from 'react-native-paper';
+import {
+  AppPage,
+  PageHeading,
+  SectionHeading,
+  layoutStyles,
+} from '../../components/layouts/AppPage';
+import { ActionCard } from '../../components/layouts/ActionCard';
+import { AppCard } from '../../components/ui/AppCard';
+import { EmptyState } from '../../components/ui/EmptyState';
+import { themeLabel } from '../../src/design/themeLabels';
 import { AppButton } from '../../components/ui/AppButton';
 import { StatusBanner } from '../../components/ui/StatusBanner';
 import { getRestClient } from '../../src/api/client';
 import { readSessionCredential } from '../../src/auth/session';
 import {
   acceptMatchingProposal,
-  getAccessSession,
   listMyProposals,
-  logout,
   rejectMatchingProposal,
 } from '../../src/generated/sdk.gen';
-import type {
-  AccessSession,
-  MatchingProposal,
-} from '../../src/generated/types.gen';
-import { colors, foundations } from '../../src/design/theme';
+import type { MatchingProposal } from '../../src/generated/types.gen';
 
 export default function HelperDashboard() {
-  const [session, setSession] = useState<AccessSession>();
-  const [error, setError] = useState<string>();
-  const [busy, setBusy] = useState(false);
+  const { width } = useWindowDimensions();
+  const wide = width >= 1060;
   const [proposals, setProposals] = useState<MatchingProposal[]>([]);
   const [proposalError, setProposalError] = useState<string>();
   const [busyProposal, setBusyProposal] = useState<string>();
@@ -74,45 +77,6 @@ export default function HelperDashboard() {
     }
   }
 
-  async function endSession() {
-    const client = getRestClient();
-    if (!client) return;
-    setBusy(true);
-    try {
-      await logout({ client, throwOnError: true });
-      router.replace('/');
-    } catch {
-      setError('Non è stato possibile chiudere la sessione. Riprova.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  useEffect(() => {
-    let active = true;
-    const client = getRestClient();
-    if (!client) {
-      void Promise.resolve().then(() => {
-        if (active) setError('Il servizio di accesso non è configurato.');
-      });
-      return () => {
-        active = false;
-      };
-    }
-    void getAccessSession({ client, throwOnError: true })
-      .then(({ data }) => {
-        if (active && data.role === 'HELPER') setSession(data);
-        else if (active)
-          setError('La sessione non corrisponde al ruolo Helper.');
-      })
-      .catch(() => {
-        if (active) setError('Sessione non disponibile. Accedi di nuovo.');
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-
   useEffect(() => {
     let active = true;
     async function load() {
@@ -137,117 +101,110 @@ export default function HelperDashboard() {
     };
   }, []);
 
+  const current = proposals.find((proposal) => proposal.sessionId);
+  const pending = proposals.filter((proposal) => proposal.status === 'PENDING');
+
   return (
-    <ScrollView contentContainerStyle={styles.content}>
-      <Text
-        accessibilityRole="header"
-        variant="headlineSmall"
-        style={styles.title}
-      >
-        Area Helper
-      </Text>
-      {error ? (
-        <StatusBanner
-          title="Sessione non disponibile"
-          message={error}
-          tone="error"
-        />
-      ) : null}
-      {session ? (
-        <Text>
-          Sessione verificata, valida fino al{' '}
-          {new Date(session.expiresAt).toLocaleString('it-IT')}.
-        </Text>
-      ) : null}
-      <Text>
-        Gestisci il profilo e gli intervalli di disponibilità verificati.
-      </Text>
-      <Text
-        accessibilityRole="header"
-        variant="titleLarge"
-        style={styles.title}
-      >
-        Proposte di ascolto
-      </Text>
-      {proposalError ? (
-        <StatusBanner
-          title="Proposte non aggiornate"
-          message={proposalError}
-          tone="warning"
-        />
-      ) : null}
-      {proposals.length === 0 && !proposalError ? (
-        <Text>Non ci sono proposte in attesa.</Text>
-      ) : null}
-      {proposals.map((proposal) => (
-        <View key={proposal.proposalId} style={styles.proposal}>
-          <Text variant="titleMedium" style={styles.title}>
-            Richiesta di ascolto
-          </Text>
-          <Text>
-            Categorie:{' '}
-            {proposal.categoryIds
-              .map((category) =>
-                category === 'ANXIETY'
-                  ? 'Ansia'
-                  : category === 'LONELINESS'
-                    ? 'Solitudine'
-                    : category,
-              )
-              .join(', ')}
-          </Text>
-          {proposal.description ? <Text>{proposal.description}</Text> : null}
-          <Text>
-            Canale: {proposal.desiredChannel === 'CHAT' ? 'chat' : 'audio'}
-          </Text>
-          <Text>
-            Rispondi entro il{' '}
-            {new Date(proposal.expiresAt).toLocaleTimeString('it-IT')}
-          </Text>
-          <AppButton
-            disabled={busyProposal !== undefined}
-            onPress={() => void decideProposal(proposal, true)}
-          >
-            {busyProposal === proposal.proposalId
-              ? 'Assegnazione in corso'
-              : 'Accetta proposta'}
-          </AppButton>
-          <AppButton
-            kind="secondary"
-            disabled={busyProposal !== undefined}
-            onPress={() => void decideProposal(proposal, false)}
-          >
-            Rifiuta proposta
-          </AppButton>
+    <AppPage>
+      <PageHeading
+        title="Area Helper"
+        description="Segui le richieste di ascolto e organizza la tua disponibilità."
+      />
+      <View style={wide ? layoutStyles.columns : layoutStyles.stack}>
+        <View style={[layoutStyles.stack, wide && layoutStyles.mainColumn]}>
+          {current?.sessionId ? (
+            <AppCard tone="brand">
+              <SectionHeading title="Sessione di ascolto" icon="message-text" />
+              <View style={layoutStyles.actions}>
+                <Link
+                  href={{
+                    pathname: '/helper/session/',
+                    params: { sessionId: current.sessionId },
+                  }}
+                  asChild
+                >
+                  <AppButton>Riprendi la sessione</AppButton>
+                </Link>
+              </View>
+            </AppCard>
+          ) : null}
+          <SectionHeading title="Proposte di ascolto" />
+          {proposalError ? (
+            <StatusBanner
+              title="Proposte non aggiornate"
+              message={proposalError}
+              tone="warning"
+            />
+          ) : null}
+          {pending.length === 0 && !proposalError ? (
+            <AppCard>
+              <EmptyState
+                title="Nessuna proposta in attesa"
+                message="Le proposte arrivano durante gli orari di disponibilità."
+                icon="inbox"
+              />
+            </AppCard>
+          ) : null}
+          {pending.map((proposal) => (
+            <AppCard key={proposal.proposalId}>
+              <SectionHeading
+                title="Richiesta di ascolto"
+                description={
+                  proposal.desiredChannel === 'CHAT' ? 'Chat' : 'Chiamata audio'
+                }
+                icon={
+                  proposal.desiredChannel === 'CHAT'
+                    ? 'message-text'
+                    : 'microphone-outline'
+                }
+              />
+              <Text>
+                Categorie: {proposal.categoryIds.map(themeLabel).join(', ')}
+              </Text>
+              {proposal.description ? (
+                <Text>{proposal.description}</Text>
+              ) : null}
+              <Text>
+                Rispondi entro le{' '}
+                {new Date(proposal.expiresAt).toLocaleTimeString('it-IT')}
+              </Text>
+              <View style={layoutStyles.actions}>
+                <AppButton
+                  disabled={busyProposal !== undefined}
+                  onPress={() => void decideProposal(proposal, true)}
+                >
+                  {busyProposal === proposal.proposalId
+                    ? 'Assegnazione in corso'
+                    : 'Accetta proposta'}
+                </AppButton>
+                <AppButton
+                  kind="text"
+                  disabled={busyProposal !== undefined}
+                  onPress={() => void decideProposal(proposal, false)}
+                >
+                  Rifiuta proposta
+                </AppButton>
+              </View>
+            </AppCard>
+          ))}
         </View>
-      ))}
-      <Link href="/helper/profile/" asChild>
-        <AppButton>Profilo Helper</AppButton>
-      </Link>
-      <Link href="/helper/availability/" asChild>
-        <AppButton kind="secondary">Disponibilità</AppButton>
-      </Link>
-      <Link href="/helper/session/" asChild>
-        <AppButton kind="secondary">Sessione attiva</AppButton>
-      </Link>
-      <AppButton
-        kind="secondary"
-        disabled={busy}
-        onPress={() => void endSession()}
-      >
-        Esci
-      </AppButton>
-    </ScrollView>
+        <View style={[layoutStyles.stack, wide && layoutStyles.sideColumn]}>
+          <ActionCard
+            title="Disponibilità"
+            description="Imposta gli orari e consulta temi e idoneità."
+            icon="calendar-clock"
+            href="/helper/availability/"
+            action="Gestisci orari"
+          />
+          <ActionCard
+            title="Profilo Helper"
+            description="Consulta i dati verificati e aggiorna le tue preferenze."
+            icon="account"
+            href="/helper/profile/"
+            action="Profilo Helper"
+          />
+        </View>
+      </View>
+    </AppPage>
   );
 }
-
-const styles = StyleSheet.create({
-  content: { gap: foundations.space.m, padding: foundations.space.l },
-  title: { color: colors.text },
-  proposal: {
-    gap: foundations.space.s,
-    borderRadius: foundations.radius.card,
-    padding: foundations.space.l,
-    backgroundColor: colors.surface,
-  },
-});

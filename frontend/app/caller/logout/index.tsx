@@ -1,8 +1,14 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { View } from 'react-native';
 import { Text } from 'react-native-paper';
 import { useQueryClient } from '@tanstack/react-query';
+import {
+  AppPage,
+  PageHeading,
+  layoutStyles,
+} from '../../../components/layouts/AppPage';
+import { AppCard } from '../../../components/ui/AppCard';
 import { AppButton } from '../../../components/ui/AppButton';
 import { StatusBanner } from '../../../components/ui/StatusBanner';
 import { getRestClient } from '../../../src/api/client';
@@ -12,7 +18,6 @@ import {
   readSessionCredential,
 } from '../../../src/auth/session';
 import { logout } from '../../../src/generated/sdk.gen';
-import { colors, foundations } from '../../../src/design/theme';
 
 export default function CallerLogout() {
   const [busy, setBusy] = useState(false);
@@ -38,39 +43,33 @@ export default function CallerLogout() {
   }
 
   return (
-    <View style={styles.content}>
-      <Text
-        accessibilityRole="header"
-        variant="headlineSmall"
-        style={styles.title}
-      >
-        Uscire dall’account
-      </Text>
-      <Text variant="bodyMedium" style={styles.copy}>
-        La sessione verrà revocata e le informazioni di accesso rimosse da
-        questo dispositivo.
-      </Text>
-      {error ? (
-        <StatusBanner
-          title="Uscita non completata"
-          message="Non è stato possibile revocare la sessione. Riprova."
-          tone="error"
-        />
-      ) : null}
-      <AppButton disabled={busy} onPress={() => void endSession()}>
-        {busy ? 'Uscita in corso…' : 'Esci'}
-      </AppButton>
-    </View>
+    <AppPage narrow>
+      <PageHeading title="Uscire dall’account" />
+      <AppCard>
+        <Text variant="bodyMedium" style={layoutStyles.muted}>
+          La sessione verrà revocata e le informazioni di accesso rimosse da
+          questo dispositivo.
+        </Text>
+        {error ? (
+          <StatusBanner
+            title="Uscita non completata"
+            message="Non è stato possibile revocare la sessione. Riprova."
+            tone="error"
+          />
+        ) : null}
+        <View style={layoutStyles.actions}>
+          <AppButton disabled={busy} onPress={() => void endSession()}>
+            {busy ? 'Uscita in corso…' : 'Esci'}
+          </AppButton>
+          <AppButton
+            kind="secondary"
+            disabled={busy}
+            onPress={() => router.back()}
+          >
+            Annulla
+          </AppButton>
+        </View>
+      </AppCard>
+    </AppPage>
   );
 }
-
-const styles = StyleSheet.create({
-  content: {
-    flex: 1,
-    justifyContent: 'center',
-    padding: foundations.space.l,
-    gap: foundations.space.m,
-  },
-  title: { color: colors.text },
-  copy: { color: colors.text },
-});

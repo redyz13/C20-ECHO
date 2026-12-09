@@ -1,28 +1,35 @@
 import { StyleSheet, View } from 'react-native';
 import { Text } from 'react-native-paper';
 import { colors, foundations } from '../../src/design/theme';
+import { IconBadge, type EchoIcon } from './IconBadge';
 
-type EmptyStateProps = { title: string; message: string };
+type EmptyStateProps = { title: string; message?: string; icon?: EchoIcon };
 
-export function EmptyState({ title, message }: EmptyStateProps) {
+export function EmptyState({
+  title,
+  message,
+  icon = 'inbox',
+}: EmptyStateProps) {
   return (
     <View style={styles.state} accessibilityRole="summary">
-      <Text variant="titleMedium" style={styles.title}>
-        {title}
-      </Text>
-      <Text variant="bodyMedium" style={styles.message}>
-        {message}
-      </Text>
+      <IconBadge icon={icon} tone="neutral" size={40} />
+      <View style={styles.copy}>
+        <Text variant="titleMedium">{title}</Text>
+        {message ? <Text style={styles.message}>{message}</Text> : null}
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   state: {
-    alignItems: 'center',
-    gap: foundations.space.s,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: foundations.space.m,
     padding: foundations.space.l,
+    borderRadius: foundations.radius.card,
+    backgroundColor: colors.softSurface,
   },
-  title: { color: colors.text, textAlign: 'center' },
-  message: { color: colors.mutedText, textAlign: 'center' },
+  copy: { gap: foundations.space.xs, flex: 1, minWidth: 0 },
+  message: { color: colors.mutedText },
 });

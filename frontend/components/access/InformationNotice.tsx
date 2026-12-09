@@ -5,9 +5,40 @@ import { colors, foundations } from '../../src/design/theme';
 
 export function InformationNotice({
   accessFlow = false,
+  accessPath = 'general',
 }: {
   accessFlow?: boolean;
+  accessPath?: 'general' | 'minor' | 'guest';
 }) {
+  if (accessFlow) {
+    return (
+      <View style={styles.content}>
+        <Text accessibilityRole="header" variant="titleMedium">
+          Privacy e limiti del servizio
+        </Text>
+        <Text>
+          I dati servono a gestire l’accesso e l’ascolto. Le conversazioni non
+          vengono conservate in modo permanente.
+        </Text>
+        {accessPath === 'minor' ? (
+          <Text>
+            Per l’accesso ordinario serve l’autorizzazione di un genitore o
+            tutore, che non accede alla tua area personale.
+          </Text>
+        ) : null}
+        {accessPath === 'guest' ? (
+          <Text>
+            L’accesso ospite non richiede un account. I limiti si applicano a
+            questo browser o all’installazione dell’app.
+          </Text>
+        ) : null}
+        <Text>
+          Il servizio non offre emergenza. Per assistenza professionale
+          rivolgiti ai servizi competenti.
+        </Text>
+      </View>
+    );
+  }
   return (
     <View style={styles.content}>
       <StatusBanner
@@ -48,11 +79,9 @@ export function InformationNotice({
         l’autorizzazione di un genitore o tutore, che non riceve accesso
         all’area personale del minore.
       </Text>
-      {!accessFlow ? (
-        <Text variant="bodyMedium" style={styles.copy}>
-          Questa pagina non raccoglie consensi e non avvia una richiesta.
-        </Text>
-      ) : null}
+      <Text variant="bodyMedium" style={styles.copy}>
+        Questa pagina non raccoglie consensi e non avvia una richiesta.
+      </Text>
     </View>
   );
 }

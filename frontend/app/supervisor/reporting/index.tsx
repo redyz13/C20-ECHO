@@ -1,6 +1,15 @@
 import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
-import { Divider, Text } from 'react-native-paper';
+import { View } from 'react-native';
+import { Text } from 'react-native-paper';
+import {
+  AppPage,
+  PageHeading,
+  SectionHeading,
+  layoutStyles,
+} from '../../../components/layouts/AppPage';
+import { AppCard } from '../../../components/ui/AppCard';
+import { EmptyState } from '../../../components/ui/EmptyState';
+import { ReportingNavigation } from '../../../components/escalation/ReportingNavigation';
 import { AppButton } from '../../../components/ui/AppButton';
 import { StatusBanner } from '../../../components/ui/StatusBanner';
 import { getRestClient } from '../../../src/api/client';
@@ -10,7 +19,6 @@ import {
   listSupervisorAlerts,
 } from '../../../src/generated/sdk.gen';
 import type { SupervisorAlert } from '../../../src/generated/types.gen';
-import { foundations } from '../../../src/design/theme';
 
 export default function Reporting() {
   const [alerts, setAlerts] = useState<SupervisorAlert[]>();
@@ -66,10 +74,12 @@ export default function Reporting() {
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.content}>
-      <Text accessibilityRole="header" variant="headlineSmall">
-        Segnalazioni
-      </Text>
+    <AppPage>
+      <PageHeading
+        title="Segnalazioni"
+        description="Esamina gli avvisi di supervisione e prendi in carico quelli aperti."
+      />
+      <ReportingNavigation active="alerts" />
       {error ? (
         <StatusBanner
           title="Segnalazioni non disponibili"
@@ -78,42 +88,36 @@ export default function Reporting() {
         />
       ) : null}
       {!error && alerts?.length === 0 ? (
-        <Text>Nessuna segnalazione assegnata.</Text>
+        <AppCard>
+          <EmptyState title="Nessuna segnalazione assegnata" />
+        </AppCard>
       ) : null}
       {alerts?.map((alert) => (
-        <View key={alert.alertId} style={styles.alert}>
-          <Text variant="titleMedium">Interruzioni non concordate</Text>
-          <Text>Helper {alert.helperId}</Text>
+        <AppCard key={alert.alertId}>
+          <SectionHeading
+            title="Interruzioni non concordate"
+            icon="clipboard-alert-outline"
+          />
           <Text>
             {alert.reportSummary?.nonAgreedInterruptionCount ?? 0} segnalazioni
           </Text>
           {alert.reportSummary?.reportDates?.map((date, index) => (
             <Text key={index}>{new Date(date).toLocaleString('it-IT')}</Text>
           ))}
-          {alert.status === 'OPEN' ? (
-            <AppButton
-              disabled={busy !== undefined}
-              onPress={() => void takeCharge(alert.alertId)}
-            >
-              Prendi in carico
-            </AppButton>
-          ) : (
-            <Text>Presa in carico</Text>
-          )}
-          <Divider />
-        </View>
+          <View style={layoutStyles.actions}>
+            {alert.status === 'OPEN' ? (
+              <AppButton
+                disabled={busy !== undefined}
+                onPress={() => void takeCharge(alert.alertId)}
+              >
+                Prendi in carico
+              </AppButton>
+            ) : (
+              <Text>Presa in carico</Text>
+            )}
+          </View>
+        </AppCard>
       ))}
-    </ScrollView>
+    </AppPage>
   );
 }
-
-const styles = StyleSheet.create({
-  content: {
-    padding: foundations.space.l,
-    gap: foundations.space.l,
-    width: '100%',
-    maxWidth: 760,
-    alignSelf: 'center',
-  },
-  alert: { gap: foundations.space.s, alignItems: 'flex-start' },
-});

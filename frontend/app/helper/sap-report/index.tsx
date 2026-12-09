@@ -1,5 +1,14 @@
-import { RouteShell } from '../../../components/navigation/RouteShell';
+import { Redirect, useLocalSearchParams } from 'expo-router';
 
 export default function SapReport() {
-  return <RouteShell title="Report SAP" />;
+  const { sessionId } = useLocalSearchParams<{ sessionId?: string }>();
+  return (
+    <Redirect
+      href={
+        sessionId
+          ? { pathname: '/helper/session/', params: { sessionId } }
+          : '/helper/'
+      }
+    />
+  );
 }

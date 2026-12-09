@@ -9,6 +9,7 @@ export type AppFieldProps = {
   error?: string;
   multiline?: boolean;
   editable?: boolean;
+  maxLength?: number;
 };
 
 export function AppField({
@@ -18,6 +19,7 @@ export function AppField({
   error,
   multiline = false,
   editable = true,
+  maxLength,
 }: AppFieldProps) {
   return (
     <View style={styles.container}>
@@ -29,6 +31,7 @@ export function AppField({
         error={Boolean(error)}
         multiline={multiline}
         editable={editable}
+        maxLength={maxLength}
         accessibilityLabel={label}
         accessibilityHint={error}
         style={multiline ? styles.multiline : undefined}
@@ -43,7 +46,7 @@ export function AppField({
 }
 
 const styles = StyleSheet.create({
-  container: { gap: foundations.space.xs },
+  container: { gap: foundations.space.xs, minWidth: 0 },
   multiline: { minHeight: 112 },
   error: { color: colors.danger },
 });

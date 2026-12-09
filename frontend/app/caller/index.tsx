@@ -1,85 +1,127 @@
-import { Link } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet } from 'react-native';
-import { Text } from 'react-native-paper';
+import { Link, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { ActionCard } from '../../components/layouts/ActionCard';
+import {
+  AppPage,
+  PageHeading,
+  SectionHeading,
+  layoutStyles,
+} from '../../components/layouts/AppPage';
 import { AppButton } from '../../components/ui/AppButton';
-import { StatusBanner } from '../../components/ui/StatusBanner';
+import { AppCard } from '../../components/ui/AppCard';
 import { getRestClient } from '../../src/api/client';
-import { getAccessSession } from '../../src/generated/sdk.gen';
-import type { AccessSession } from '../../src/generated/types.gen';
-import { colors, foundations } from '../../src/design/theme';
+import { readSessionCredential } from '../../src/auth/session';
+import { getCurrentListeningRequest } from '../../src/generated/sdk.gen';
+import type { ListeningRequestStatus } from '../../src/generated/types.gen';
+import { foundations } from '../../src/design/theme';
 
 export default function CallerDashboard() {
-  const [session, setSession] = useState<AccessSession>();
-  const [error, setError] = useState<string>();
+  const { width } = useWindowDimensions();
+  const wide = width >= foundations.breakpoints.expanded;
+  const [request, setRequest] = useState<ListeningRequestStatus>();
 
-  useEffect(() => {
-    let active = true;
-    const client = getRestClient();
-    if (!client) {
-      void Promise.resolve().then(() => {
-        if (active) setError('Il servizio di accesso non è configurato.');
-      });
+  useFocusEffect(
+    useCallback(() => {
+      let active = true;
+      async function load() {
+        const client = getRestClient(await readSessionCredential());
+        if (!client) return;
+        try {
+          const { data } = await getCurrentListeningRequest({
+            client,
+            throwOnError: true,
+          });
+          if (active) setRequest(data);
+        } catch {
+          if (active) setRequest(undefined);
+        }
+      }
+      void load();
       return () => {
         active = false;
       };
-    }
-    void getAccessSession({ client, throwOnError: true })
-      .then(({ data }) => {
-        if (active && data.role === 'CALLER') setSession(data);
-        else if (active)
-          setError('La sessione non corrisponde al ruolo Caller.');
-      })
-      .catch(() => {
-        if (active) setError('Sessione non disponibile. Accedi di nuovo.');
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
+    }, []),
+  );
+
+  const destination = request?.sessionId
+    ? {
+        pathname: '/caller/session/' as const,
+        params: { sessionId: request.sessionId },
+      }
+    : ('/caller/request/' as const);
+  const feedback = request?.status === 'AWAITING_FEEDBACK';
+
+  const heading = feedback
+    ? 'Lascia un feedback'
+    : request?.sessionId
+      ? 'Ascolto in corso'
+      : request
+        ? 'Richiesta di ascolto'
+        : 'Parliamone';
 
   return (
-    <ScrollView contentContainerStyle={styles.content}>
-      <Text
-        accessibilityRole="header"
-        variant="headlineSmall"
-        style={styles.title}
-      >
-        Area Caller
-      </Text>
-      {error ? (
-        <StatusBanner
-          title="Sessione non disponibile"
-          message={error}
-          tone="error"
-        />
-      ) : null}
-      {session ? (
-        <Text>
-          Sessione verificata, valida fino al{' '}
-          {new Date(session.expiresAt).toLocaleString('it-IT')}.
-        </Text>
-      ) : null}
-      <Text>
-        Accedi al profilo e alle funzioni disponibili per il tuo account.
-      </Text>
-      <Link href="/caller/profile/" asChild>
-        <AppButton>Profilo personale</AppButton>
-      </Link>
-      <Link href="/caller/request/" asChild>
-        <AppButton kind="secondary">Richiedi ascolto</AppButton>
-      </Link>
-      <Link href="/caller/session/" asChild>
-        <AppButton kind="secondary">Sessione</AppButton>
-      </Link>
-      <Link href="/caller/logout/" asChild>
-        <AppButton kind="secondary">Esci</AppButton>
-      </Link>
-    </ScrollView>
+    <AppPage>
+      <PageHeading title="Area personale" />
+      <View style={wide ? layoutStyles.columns : layoutStyles.stack}>
+        <View style={wide && layoutStyles.mainColumn}>
+          <AppCard
+            tone="brand"
+            contentStyle={[styles.hero, wide && styles.wideHero]}
+          >
+            <SectionHeading
+              title={heading}
+              icon="message-text"
+              description={
+                feedback
+                  ? 'La sessione è terminata. Completa la valutazione anonima per chiudere la richiesta.'
+                  : request?.sessionId
+                    ? 'Torna alla conversazione con il tuo Helper.'
+                    : request
+                      ? 'Stiamo cercando una persona disponibile ad ascoltarti.'
+                      : 'Scegli una chat o una chiamata audio con un Helper. Userai uno pseudonimo.'
+              }
+            />
+            <View style={layoutStyles.actions}>
+              <Link href={destination} asChild>
+                <AppButton icon="arrow-right">
+                  {feedback
+                    ? 'Completa il feedback'
+                    : request?.sessionId
+                      ? 'Riprendi la sessione'
+                      : request
+                        ? 'Segui la richiesta'
+                        : 'Richiedi ascolto'}
+                </AppButton>
+              </Link>
+            </View>
+          </AppCard>
+        </View>
+        <View style={[layoutStyles.stack, wide && layoutStyles.sideColumn]}>
+          <ActionCard
+            title="Profilo e dati"
+            description="Dati verificati e preferenze."
+            icon="account"
+            href="/caller/profile/"
+            action="Profilo personale"
+          />
+          <ActionCard
+            title="Guida al servizio"
+            description="Come funziona l’ascolto e quali informazioni vengono usate."
+            icon="book-open-outline"
+            href="/guide/"
+            action="Leggi la guida"
+          />
+        </View>
+      </View>
+    </AppPage>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { gap: foundations.space.m, padding: foundations.space.l },
-  title: { color: colors.text },
+  hero: { paddingVertical: foundations.space.xxl, gap: foundations.space.l },
+  wideHero: {
+    justifyContent: 'center',
+    paddingHorizontal: foundations.space.xxl,
+  },
 });

@@ -39,7 +39,7 @@ export type OrdinaryAccessRequest = {
     /**
      * Synthetic provider identity; accepted only when the local demo catalogue is enabled.
      */
-    demoIdentity?: 'CALLER_ADULT' | 'CALLER_MINOR' | 'HELPER_ADULT' | 'SUPERVISOR_ADULT' | 'SUPERVISOR_ADULT_2';
+    demoIdentity?: 'CALLER_ADULT' | 'CALLER_ADULT_2' | 'CALLER_MINOR' | 'CALLER_MINOR_2' | 'HELPER_ADULT' | 'HELPER_ADULT_2' | 'HELPER_ADULT_3' | 'SUPERVISOR_ADULT' | 'SUPERVISOR_ADULT_2';
 };
 
 export type ParentalAuthorizationRequest = {
@@ -199,6 +199,10 @@ export type MatchingProposal = {
     description?: string;
     desiredChannel: 'CHAT' | 'AUDIO';
     expiresAt: string;
+    /**
+     * Active session linkage for the winning Helper only.
+     */
+    sessionId?: string;
 };
 
 export type ProposalDecision = {

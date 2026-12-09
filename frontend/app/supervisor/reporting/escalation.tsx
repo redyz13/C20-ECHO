@@ -1,6 +1,16 @@
 import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
-import { Divider, Text } from 'react-native-paper';
+import { useWindowDimensions, View } from 'react-native';
+import { Text } from 'react-native-paper';
+import {
+  AppPage,
+  PageHeading,
+  SectionHeading,
+  layoutStyles,
+} from '../../../components/layouts/AppPage';
+import { AppCard } from '../../../components/ui/AppCard';
+import { StatusBanner } from '../../../components/ui/StatusBanner';
+import { EmptyState } from '../../../components/ui/EmptyState';
+import { ReportingNavigation } from '../../../components/escalation/ReportingNavigation';
 import { AppButton } from '../../../components/ui/AppButton';
 import {
   HandoverAction,
@@ -13,7 +23,6 @@ import {
   resolveEscalationInternally,
 } from '../../../src/generated/sdk.gen';
 import type { EscalationSummary } from '../../../src/generated/types.gen';
-import { foundations } from '../../../src/design/theme';
 
 const titles: Record<EscalationSummary['status'], string> = {
   PENDING_CONFIRMATION: 'Da prendere in carico',
@@ -25,6 +34,8 @@ const titles: Record<EscalationSummary['status'], string> = {
 };
 
 export default function SupervisorEscalation() {
+  const { width } = useWindowDimensions();
+  const wide = width >= 1060;
   const [cases, setCases] = useState<EscalationSummary[]>();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -93,54 +104,90 @@ export default function SupervisorEscalation() {
   }
 
   return (
-    <ScrollView contentContainerStyle={styles.content}>
-      <Text accessibilityRole="header" variant="headlineSmall">
-        Safe Escalation
-      </Text>
-      {error ? <Text accessibilityRole="alert">{error}</Text> : null}
-      {cases?.length === 0 ? <Text>Nessuna escalation assegnata.</Text> : null}
-      {cases?.map((escalation) => (
-        <View key={escalation.escalationId} style={styles.case}>
-          <Text variant="titleMedium">{titles[escalation.status]}</Text>
-          <Text>{new Date(escalation.updatedAt).toLocaleString('it-IT')}</Text>
-          {escalation.status === 'PENDING_CONFIRMATION' ? (
-            <AppButton disabled={busy} onPress={() => void act(escalation)}>
-              Conferma presa in carico
-            </AppButton>
+    <AppPage>
+      <PageHeading
+        title="Safe Escalation"
+        description="Richieste di intervento assegnate alla tua area."
+      />
+      <ReportingNavigation active="escalation" />
+      {error ? (
+        <StatusBanner title="Safe Escalation" message={error} tone="error" />
+      ) : null}
+      <View style={wide ? layoutStyles.columns : layoutStyles.stack}>
+        <View style={[layoutStyles.stack, wide && layoutStyles.mainColumn]}>
+          {cases?.length === 0 ? (
+            <AppCard>
+              <EmptyState
+                title="Nessuna escalation assegnata"
+                icon="shield-check-outline"
+              />
+            </AppCard>
           ) : null}
-          {['ACTIVE', 'HANDOVER_PENDING', 'HANDOVER_CONFIRMED'].includes(
-            escalation.status,
-          ) ? (
-            <HandoverAction escalation={escalation} />
-          ) : null}
-          {escalation.status === 'ACTIVE' ? (
-            <AppButton
-              kind="secondary"
-              disabled={busy}
-              onPress={() => void act(escalation)}
-            >
-              Risolvi senza trasferimento
-            </AppButton>
-          ) : null}
-          {escalation.status === 'HANDOVER_CONFIRMED' ? (
-            <AppButton disabled={busy} onPress={() => void act(escalation)}>
-              Chiudi escalation
-            </AppButton>
-          ) : null}
-          <Divider />
+          {cases?.map((escalation) => (
+            <AppCard key={escalation.escalationId}>
+              <SectionHeading
+                title={titles[escalation.status]}
+                description={new Date(escalation.updatedAt).toLocaleString(
+                  'it-IT',
+                )}
+                icon={
+                  escalation.status === 'RESOLVED'
+                    ? 'shield-check-outline'
+                    : 'shield-alert-outline'
+                }
+              />
+              <View style={layoutStyles.stack}>
+                {escalation.status === 'PENDING_CONFIRMATION' ? (
+                  <AppButton
+                    disabled={busy}
+                    onPress={() => void act(escalation)}
+                  >
+                    Conferma presa in carico
+                  </AppButton>
+                ) : null}
+                {['ACTIVE', 'HANDOVER_PENDING', 'HANDOVER_CONFIRMED'].includes(
+                  escalation.status,
+                ) ? (
+                  <HandoverAction escalation={escalation} />
+                ) : null}
+                {escalation.status === 'ACTIVE' ? (
+                  <AppButton
+                    kind="secondary"
+                    disabled={busy}
+                    onPress={() => void act(escalation)}
+                  >
+                    Risolvi senza trasferimento
+                  </AppButton>
+                ) : null}
+                {escalation.status === 'HANDOVER_CONFIRMED' ? (
+                  <AppButton
+                    disabled={busy}
+                    onPress={() => void act(escalation)}
+                  >
+                    Chiudi escalation
+                  </AppButton>
+                ) : null}
+              </View>
+            </AppCard>
+          ))}
         </View>
-      ))}
-    </ScrollView>
+        <View style={wide && layoutStyles.sideColumn}>
+          <AppCard tone="brand">
+            <SectionHeading
+              title="Durante l’intervento"
+              icon="shield-check-outline"
+            />
+            <Text>
+              La conversazione con il Caller resta aperta mentre coordini
+              l’intervento con l’Helper.
+            </Text>
+            <Text style={layoutStyles.muted}>
+              Il trasferimento è simulato. Condividi solo le informazioni
+              necessarie per l’intervento.
+            </Text>
+          </AppCard>
+        </View>
+      </View>
+    </AppPage>
   );
 }
-
-const styles = StyleSheet.create({
-  content: {
-    width: '100%',
-    maxWidth: 760,
-    alignSelf: 'center',
-    padding: foundations.space.l,
-    gap: foundations.space.l,
-  },
-  case: { gap: foundations.space.s, alignItems: 'flex-start' },
-});

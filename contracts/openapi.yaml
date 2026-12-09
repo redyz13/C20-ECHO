@@ -1636,7 +1636,7 @@ components:
           description: Partner organization code required when the verified identity is a Helper or Supervisor.
         demoIdentity:
           type: string
-          enum: [CALLER_ADULT, CALLER_MINOR, HELPER_ADULT, SUPERVISOR_ADULT, SUPERVISOR_ADULT_2]
+          enum: [CALLER_ADULT, CALLER_ADULT_2, CALLER_MINOR, CALLER_MINOR_2, HELPER_ADULT, HELPER_ADULT_2, HELPER_ADULT_3, SUPERVISOR_ADULT, SUPERVISOR_ADULT_2]
           description: Synthetic provider identity; accepted only when the local demo catalogue is enabled.
     ParentalAuthorizationRequest:
       type: object
@@ -2007,6 +2007,10 @@ components:
         expiresAt:
           type: string
           format: date-time
+        sessionId:
+          type: string
+          format: uuid
+          description: Active session linkage for the winning Helper only.
     ProposalDecision:
       type: object
       additionalProperties: false

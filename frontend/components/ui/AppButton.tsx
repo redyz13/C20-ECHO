@@ -1,35 +1,177 @@
-import type { PropsWithChildren } from 'react';
-import { Button } from 'react-native-paper';
+import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons/static';
+import {
+  forwardRef,
+  useState,
+  type ComponentProps,
+  type ComponentRef,
+  type PropsWithChildren,
+} from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
+import { ActivityIndicator, Text } from 'react-native-paper';
 import { colors, foundations } from '../../src/design/theme';
+import type { EchoIcon } from './IconBadge';
 
-type AppButtonProps = PropsWithChildren<{
-  accessibilityLabel?: string;
-  kind?: 'primary' | 'secondary' | 'critical';
-  disabled?: boolean;
-  onPress?: () => void;
-}>;
+type ButtonProps = ComponentProps<typeof Pressable>;
+type AppButtonProps = PropsWithChildren<
+  Pick<
+    ButtonProps,
+    | 'accessibilityLabel'
+    | 'accessibilityHint'
+    | 'accessibilityState'
+    | 'disabled'
+    | 'onPress'
+    | 'onFocus'
+    | 'onBlur'
+    | 'testID'
+    | 'style'
+  > & {
+    kind?: 'primary' | 'secondary' | 'critical' | 'text' | 'destructive';
+    icon?: EchoIcon;
+    loading?: boolean;
+    size?: 'regular' | 'compact';
+  }
+>;
 
-export function AppButton({
-  children,
-  accessibilityLabel,
-  kind = 'primary',
-  disabled = false,
-  onPress,
-}: AppButtonProps) {
+export const AppButton = forwardRef<
+  ComponentRef<typeof Pressable>,
+  AppButtonProps
+>(function AppButton(
+  {
+    children,
+    kind = 'primary',
+    size = 'regular',
+    style,
+    icon,
+    loading = false,
+    disabled,
+    onFocus,
+    onBlur,
+    ...props
+  },
+  ref,
+) {
+  const [focused, setFocused] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const unavailable = disabled || loading;
   const critical = kind === 'critical';
+  const filled = kind === 'primary' || critical;
+  const danger = critical || kind === 'destructive';
+  const displayedIcon = icon ?? (critical ? 'alert-circle' : undefined);
+  const ink = unavailable
+    ? colors.mutedText
+    : filled
+      ? colors.surface
+      : danger
+        ? colors.danger
+        : colors.primary;
+
   return (
-    <Button
-      mode={kind === 'primary' || critical ? 'contained' : 'outlined'}
-      buttonColor={critical ? colors.danger : undefined}
-      textColor={critical ? colors.surface : undefined}
-      disabled={disabled}
-      onPress={onPress}
-      style={{ minHeight: foundations.minimumTarget, justifyContent: 'center' }}
-      contentStyle={{ minHeight: foundations.minimumTarget }}
+    <Pressable
+      {...props}
+      ref={ref}
       accessibilityRole="button"
-      accessibilityLabel={accessibilityLabel}
+      accessibilityLabel={
+        props.accessibilityLabel ??
+        (typeof children === 'string' ? children : undefined)
+      }
+      accessibilityState={{
+        ...props.accessibilityState,
+        disabled: unavailable,
+        busy: loading,
+      }}
+      disabled={unavailable}
+      onFocus={(event) => {
+        setFocused(true);
+        onFocus?.(event);
+      }}
+      onBlur={(event) => {
+        setFocused(false);
+        onBlur?.(event);
+      }}
+      onHoverIn={() => setHovered(true)}
+      onHoverOut={() => setHovered(false)}
+      style={StyleSheet.flatten([
+        styles.target,
+        typeof style === 'function' ? undefined : style,
+      ])}
     >
-      {children}
-    </Button>
+      {({ pressed }) => (
+        <View
+          style={[
+            styles.face,
+            size === 'compact' && styles.compact,
+            kind === 'primary' && styles.primary,
+            critical && styles.critical,
+            kind === 'secondary' && styles.secondary,
+            !unavailable && !filled && (hovered || pressed) && styles.tint,
+            !unavailable && filled && (hovered || pressed) && styles.emphasis,
+            !unavailable && pressed && styles.pressed,
+            unavailable && styles.disabled,
+            focused && !unavailable && styles.focused,
+          ]}
+        >
+          {loading ? (
+            <ActivityIndicator size={16} color={ink} />
+          ) : displayedIcon ? (
+            <MaterialDesignIcons
+              name={displayedIcon}
+              size={17}
+              color={ink}
+              accessible={false}
+              aria-hidden
+            />
+          ) : null}
+          {children ? (
+            <Text variant="labelLarge" style={[styles.label, { color: ink }]}>
+              {children}
+            </Text>
+          ) : null}
+        </View>
+      )}
+    </Pressable>
   );
-}
+});
+
+const styles = StyleSheet.create({
+  target: {
+    alignSelf: 'flex-start',
+    maxWidth: '100%',
+    minWidth: foundations.minimumTarget,
+    minHeight: foundations.minimumTarget,
+    justifyContent: 'center',
+  },
+  face: {
+    minHeight: 40,
+    minWidth: 40,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingVertical: 8,
+    paddingHorizontal: 13,
+    borderRadius: foundations.radius.input,
+    borderWidth: 1,
+    borderColor: 'transparent',
+  },
+  compact: { minHeight: 34, paddingVertical: 5, paddingHorizontal: 10 },
+  primary: { backgroundColor: colors.primary },
+  critical: { backgroundColor: colors.danger },
+  secondary: {
+    borderColor: colors.controlBorder,
+    backgroundColor: colors.surface,
+  },
+  tint: { backgroundColor: colors.tint },
+  emphasis: { borderColor: colors.text },
+  pressed: { opacity: 0.8 },
+  disabled: {
+    backgroundColor: colors.background,
+    borderColor: colors.hairline,
+  },
+  focused: {
+    outlineColor: colors.primary,
+    outlineStyle: 'solid',
+    outlineWidth: 2,
+    outlineOffset: 2,
+  },
+  label: { flexShrink: 1, textAlign: 'center' },
+});

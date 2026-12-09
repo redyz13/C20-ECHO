@@ -1,5 +1,5 @@
 import { StyleSheet, View } from 'react-native';
-import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons';
+import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons/static';
 import { Text } from 'react-native-paper';
 import { colors, foundations } from '../../src/design/theme';
 
@@ -15,6 +15,13 @@ const toneColors = {
   warning: colors.warning,
   error: colors.danger,
 } as const;
+
+const toneBackgrounds = {
+  information: colors.softSurface,
+  success: colors.successSurface,
+  warning: colors.warmSurface,
+  error: colors.dangerSurface,
+};
 
 const toneIcons = {
   information: 'information',
@@ -32,13 +39,18 @@ export function StatusBanner({
   return (
     <View
       accessibilityRole={tone === 'error' ? 'alert' : 'summary'}
-      style={[styles.banner, { borderLeftColor: color }]}
+      accessibilityLiveRegion={tone === 'error' ? 'assertive' : 'polite'}
+      style={[
+        styles.banner,
+        { borderLeftColor: color, backgroundColor: toneBackgrounds[tone] },
+      ]}
     >
       <MaterialDesignIcons
         name={toneIcons[tone]}
         size={24}
         color={color}
         accessible={false}
+        aria-hidden
       />
       <View style={styles.copy}>
         <Text variant="titleSmall" style={{ color }}>
