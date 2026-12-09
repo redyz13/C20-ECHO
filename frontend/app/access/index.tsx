@@ -32,7 +32,8 @@ import {
 } from '../../src/auth/sapInstallation';
 
 type DeclaredAgeCategory = OrdinaryAccessRequest['declaredAgeCategory'];
-type AdultDemoIdentity = 'CALLER_ADULT' | 'HELPER_ADULT' | 'SUPERVISOR_ADULT';
+type AdultDemoIdentity =
+  'CALLER_ADULT' | 'HELPER_ADULT' | 'SUPERVISOR_ADULT' | 'SUPERVISOR_ADULT_2';
 
 function hasApiEndpoint(): boolean {
   const configured: unknown = Constants.expoConfig?.extra?.publicEnvironment;
@@ -370,6 +371,11 @@ export default function AccessInformation() {
               <RadioButton.Item
                 label="Supervisor"
                 value="SUPERVISOR_ADULT"
+                disabled={busy}
+              />
+              <RadioButton.Item
+                label="Supervisor 2"
+                value="SUPERVISOR_ADULT_2"
                 disabled={busy}
               />
             </RadioButton.Group>

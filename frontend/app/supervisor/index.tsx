@@ -82,6 +82,12 @@ export default function SupervisorDashboard() {
       <Link href="/supervisor/helper-management/" asChild>
         <AppButton kind="secondary">Gestione Helper</AppButton>
       </Link>
+      <Link href="/supervisor/reporting/escalation" asChild>
+        <AppButton kind="secondary">Safe Escalation</AppButton>
+      </Link>
+      <Link href="/supervisor/reporting/reviewed" asChild>
+        <AppButton kind="secondary">Report di fallback</AppButton>
+      </Link>
       <Link href="/supervisor/reporting/" asChild>
         <AppButton kind="secondary">Segnalazioni</AppButton>
       </Link>
