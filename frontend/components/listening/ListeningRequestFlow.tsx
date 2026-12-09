@@ -1,7 +1,8 @@
+import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons/static';
 import { Link, router } from 'expo-router';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
-import { Checkbox, Text } from 'react-native-paper';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Text } from 'react-native-paper';
 import {
   AppPage,
   PageHeading,
@@ -9,6 +10,8 @@ import {
   layoutStyles,
 } from '../layouts/AppPage';
 import { AppCard } from '../ui/AppCard';
+import { MockupPanel } from '../layouts/MockupSurface';
+import { mockup } from '../../src/design/mockup';
 import { ChoiceGroup, ChoiceRow } from '../ui/ChoiceList';
 import { AppButton } from '../ui/AppButton';
 import { AppField } from '../ui/AppField';
@@ -28,22 +31,36 @@ import type {
   ListeningCategory,
   ListeningRequestStatus,
 } from '../../src/generated/types.gen';
-import { colors, foundations } from '../../src/design/theme';
+import { foundations } from '../../src/design/theme';
 
 type CallerMode = 'caller' | 'guest';
 type FlowState =
-  'loading' | 'form' | 'waiting' | 'unassigned' | 'cancelled' | 'error';
+  | 'loading'
+  | 'form'
+  | 'waiting'
+  | 'active'
+  | 'unassigned'
+  | 'cancelled'
+  | 'error';
 type Channel = 'CHAT' | 'AUDIO';
 
 function utf16CodeUnitLength(value: string) {
   return value.length;
 }
 
-export function ListeningRequestFlow({ mode }: { mode: CallerMode }) {
+export function ListeningRequestFlow({
+  mode,
+  embedded = false,
+}: {
+  mode: CallerMode;
+  embedded?: boolean;
+}) {
+  const Container = embedded ? View : RequestPage;
   const { width } = useWindowDimensions();
   const wide = width >= foundations.breakpoints.expanded;
   const [flow, setFlow] = useState<FlowState>('loading');
   const [categories, setCategories] = useState<ListeningCategory[]>([]);
+  const [focusedCategory, setFocusedCategory] = useState<string>();
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
   const [description, setDescription] = useState('');
   const [channel, setChannel] = useState<Channel>('CHAT');
@@ -59,7 +76,7 @@ export function ListeningRequestFlow({ mode }: { mode: CallerMode }) {
   const overLimit = descriptionLength > 500;
 
   const handleRequestStatus = useCallback(
-    (status: ListeningRequestStatus) => {
+    (status: ListeningRequestStatus, initial = false) => {
       setRequest(status);
       setMessage(undefined);
       if (
@@ -68,9 +85,13 @@ export function ListeningRequestFlow({ mode }: { mode: CallerMode }) {
           status.status,
         )
       ) {
-        router.replace(
-          `/${mode}/session?sessionId=${encodeURIComponent(status.sessionId)}`,
-        );
+        if (initial && embedded) {
+          setFlow('active');
+        } else {
+          router.replace(
+            `/${mode}/session?sessionId=${encodeURIComponent(status.sessionId)}`,
+          );
+        }
       } else if (status.status === 'UNASSIGNED') {
         setFlow('unassigned');
       } else if (status.status === 'CANCELLED') {
@@ -79,7 +100,7 @@ export function ListeningRequestFlow({ mode }: { mode: CallerMode }) {
         setFlow('waiting');
       }
     },
-    [mode],
+    [embedded, mode],
   );
 
   useEffect(() => {
@@ -94,7 +115,7 @@ export function ListeningRequestFlow({ mode }: { mode: CallerMode }) {
             throwOnError: true,
           });
           if (!active) return;
-          handleRequestStatus(current.data);
+          handleRequestStatus(current.data, true);
           return;
         } catch (error) {
           if (getApiErrorCode(error) !== 'NOT_FOUND') throw error;
@@ -220,9 +241,34 @@ export function ListeningRequestFlow({ mode }: { mode: CallerMode }) {
       />
     );
   }
+  if (flow === 'active' && request?.sessionId) {
+    const feedback = request.status === 'AWAITING_FEEDBACK';
+    return (
+      <Container>
+        <MockupPanel
+          title={feedback ? 'Feedback della sessione' : 'Ascolto in corso'}
+          icon="message-text-outline"
+        >
+          <Text>
+            {feedback
+              ? 'Completa il feedback anonimo.'
+              : 'Puoi tornare alla conversazione.'}
+          </Text>
+          <Link
+            href={`/${mode}/session?sessionId=${encodeURIComponent(request.sessionId)}`}
+            asChild
+          >
+            <AppButton>
+              {feedback ? 'Completa il feedback' : 'Riprendi la sessione'}
+            </AppButton>
+          </Link>
+        </MockupPanel>
+      </Container>
+    );
+  }
   if (flow === 'waiting') {
     return (
-      <AppPage narrow>
+      <Container>
         <PageHeading title="Richiesta in attesa" />
         <AppCard>
           <StatusBanner
@@ -248,12 +294,12 @@ export function ListeningRequestFlow({ mode }: { mode: CallerMode }) {
             </AppButton>
           </View>
         </AppCard>
-      </AppPage>
+      </Container>
     );
   }
   if (flow === 'unassigned') {
     return (
-      <AppPage narrow>
+      <Container>
         <PageHeading title="Richiesta di ascolto" />
         <AppCard>
           <EmptyState
@@ -269,12 +315,12 @@ export function ListeningRequestFlow({ mode }: { mode: CallerMode }) {
             </Link>
           </View>
         </AppCard>
-      </AppPage>
+      </Container>
     );
   }
   if (flow === 'cancelled') {
     return (
-      <AppPage narrow>
+      <Container>
         <StatusBanner
           title="Richiesta annullata"
           message="Puoi tornare alla tua area."
@@ -284,112 +330,158 @@ export function ListeningRequestFlow({ mode }: { mode: CallerMode }) {
             <AppButton>Vai alla schermata iniziale</AppButton>
           </Link>
         </View>
-      </AppPage>
+      </Container>
     );
   }
 
   return (
-    <AppPage>
-      <PageHeading
-        title="Richiesta di ascolto"
-        description="Scegli di cosa parlare e come preferisci farlo."
-      />
-      <View style={wide ? layoutStyles.columns : layoutStyles.stack}>
-        <View style={wide && layoutStyles.mainColumn}>
-          <AppCard>
-            <SectionHeading
-              title="Di cosa vorresti parlare?"
-              description="Scegli una o più categorie."
-            />
-            <View style={styles.choices}>
-              {categories.map((category) => (
-                <Checkbox.Item
-                  key={category.categoryId}
-                  label={category.label}
-                  status={
-                    selectedCategories.includes(category.categoryId)
-                      ? 'checked'
-                      : 'unchecked'
-                  }
-                  onPress={() => toggleCategory(category.categoryId)}
-                  accessibilityLabel={category.label}
-                  position="leading"
-                  style={styles.category}
-                />
-              ))}
-            </View>
-            <View>
-              <AppField
-                label="Descrizione facoltativa"
-                value={description}
-                onChangeText={setDescription}
-                editable={!submitting}
-                multiline
-                error={
-                  overLimit
-                    ? 'Descrizione oltre il limite di 500 caratteri.'
-                    : undefined
-                }
-              />
-              <Text style={styles.counter}>{descriptionLength}/500</Text>
-            </View>
-            <View style={layoutStyles.divider} />
-            <SectionHeading title="Come preferisci parlare?" />
-            <ChoiceGroup
-              label="Canale di ascolto"
-              value={channel}
-              onChange={(value) => {
-                if (value === 'CHAT' || value === 'AUDIO') setChannel(value);
-              }}
-              style={styles.choices}
-            >
-              <ChoiceRow label="Chat" value="CHAT" disabled={submitting} />
-              <ChoiceRow label="Audio" value="AUDIO" disabled={submitting} />
-            </ChoiceGroup>
-            {message ? (
-              <StatusBanner
-                title="Verifica la richiesta"
-                message={message}
-                tone="error"
-              />
-            ) : null}
-            <View style={layoutStyles.actions}>
-              <AppButton
-                disabled={submitting || overLimit}
-                onPress={() => void submit()}
+    <Container>
+      {!embedded ? <PageHeading title="Richiesta di ascolto" /> : null}
+      <MockupPanel
+        title="Richiedi supporto da un Helper"
+        icon="message-processing-outline"
+        contentStyle={[styles.form, wide && styles.formWide]}
+      >
+        <SectionHeading
+          title="Di cosa vorresti parlare?"
+          description="Puoi scegliere più argomenti."
+        />
+        <View style={styles.choices}>
+          {categories.map((category) => {
+            const selected = selectedCategories.includes(category.categoryId);
+            return (
+              <Pressable
+                key={category.categoryId}
+                accessibilityRole="checkbox"
+                accessibilityLabel={category.label}
+                accessibilityState={{ checked: selected, disabled: submitting }}
+                disabled={submitting}
+                onPress={() => toggleCategory(category.categoryId)}
+                onFocus={() => setFocusedCategory(category.categoryId)}
+                onBlur={() => setFocusedCategory(undefined)}
+                style={[
+                  styles.category,
+                  wide && styles.categoryWide,
+                  selected && styles.categorySelected,
+                  focusedCategory === category.categoryId &&
+                    styles.categoryFocused,
+                ]}
               >
-                {submitting ? 'Invio in corso' : 'Invia richiesta'}
-              </AppButton>
-            </View>
-          </AppCard>
+                <MaterialDesignIcons
+                  name={selected ? 'checkbox-marked' : 'checkbox-blank-outline'}
+                  size={20}
+                  color={mockup.rail}
+                  aria-hidden
+                />
+                <Text variant="labelLarge" style={styles.categoryLabel}>
+                  {category.label}
+                </Text>
+              </Pressable>
+            );
+          })}
         </View>
-        <View style={wide && layoutStyles.sideColumn}>
-          <AppCard tone="brand">
-            <SectionHeading title="Prima di inviare" icon="shield-account" />
-            <Text>
-              Evita di inserire nomi, recapiti o altri dati personali. Durante
-              l’ascolto userai uno pseudonimo.
-            </Text>
-            <View style={layoutStyles.divider} />
-            <Text style={layoutStyles.muted}>
-              Dopo l’invio puoi annullare la richiesta finché sei in attesa.
-            </Text>
-          </AppCard>
+        <View>
+          <AppField
+            label="Come ti senti? (facoltativo)"
+            value={description}
+            onChangeText={setDescription}
+            editable={!submitting}
+            multiline
+            error={
+              overLimit
+                ? 'Descrizione oltre il limite di 500 caratteri.'
+                : undefined
+            }
+          />
+          <Text style={styles.counter}>{descriptionLength} / 500</Text>
         </View>
-      </View>
-    </AppPage>
+        <View style={[styles.channel, styles.choices]}>
+          <Text variant="titleSmall">Come preferisci parlare?</Text>
+          <ChoiceGroup
+            label="Canale di ascolto"
+            value={channel}
+            onChange={(value) => {
+              if (value === 'CHAT' || value === 'AUDIO') setChannel(value);
+            }}
+            style={styles.choices}
+          >
+            <ChoiceRow label="Chat" value="CHAT" disabled={submitting} />
+            <ChoiceRow label="Audio" value="AUDIO" disabled={submitting} />
+          </ChoiceGroup>
+        </View>
+        {message ? (
+          <StatusBanner
+            title="Verifica la richiesta"
+            message={message}
+            tone="error"
+          />
+        ) : null}
+        <View style={[styles.formFooter, styles.choices]}>
+          <View style={styles.privacy}>
+            <Text variant="titleSmall">La tua richiesta è riservata</Text>
+            <Text style={layoutStyles.muted} variant="bodySmall">
+              Condividi solo ciò che ti senti di raccontare, senza nomi o
+              recapiti.
+            </Text>
+          </View>
+          <AppButton
+            icon="arrow-right"
+            disabled={submitting || overLimit}
+            onPress={() => void submit()}
+          >
+            {submitting ? 'Invio in corso' : 'Invia richiesta'}
+          </AppButton>
+        </View>
+      </MockupPanel>
+    </Container>
   );
 }
 
+function RequestPage({ children }: React.PropsWithChildren) {
+  return <AppPage>{children}</AppPage>;
+}
+
 const styles = StyleSheet.create({
+  form: { gap: foundations.space.l },
+  formWide: { padding: foundations.space.xl },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: foundations.space.s },
   category: {
+    flexBasis: '47%',
+    flexGrow: 1,
+    minWidth: 0,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: foundations.space.s,
     minHeight: 48,
-    paddingHorizontal: foundations.space.s,
+    borderRadius: foundations.radius.input,
+    backgroundColor: mockup.wash,
+    borderWidth: 1,
+    borderColor: 'transparent',
+    paddingHorizontal: foundations.space.m,
+    paddingVertical: foundations.space.s,
   },
+  categoryWide: { flexBasis: '31%', flexGrow: 0 },
+  categorySelected: {
+    backgroundColor: mockup.lavender,
+    borderColor: mockup.outline,
+  },
+  categoryFocused: { borderColor: mockup.rail, borderWidth: 2 },
+  categoryLabel: { textAlign: 'left', color: mockup.ink, flexShrink: 1 },
+  channel: { alignItems: 'center', gap: foundations.space.m },
   counter: {
-    color: colors.mutedText,
+    color: mockup.subdued,
     textAlign: 'right',
     marginTop: foundations.space.xs,
+  },
+  formFooter: {
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    columnGap: foundations.space.l,
+  },
+  privacy: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 240,
+    gap: foundations.space.xs,
   },
 });

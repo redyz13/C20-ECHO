@@ -1,12 +1,24 @@
+import { MaterialDesignIcons } from '@react-native-vector-icons/material-design-icons/static';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Text, TextInput } from 'react-native-paper';
+import { MockupPanel } from '../layouts/MockupSurface';
 import { AppButton } from '../ui/AppButton';
 import { StatusBanner } from '../ui/StatusBanner';
 import { HandoverAction, escalationClient } from './HandoverAction';
 import { submitFallbackReport } from '../../src/generated/sdk.gen';
 import type { EscalationSummary } from '../../src/generated/types.gen';
+import { mockup } from '../../src/design/mockup';
 import { foundations } from '../../src/design/theme';
+
+const interventionStatus: Record<EscalationSummary['status'], string> = {
+  PENDING_CONFIRMATION: 'In attesa del Supervisor',
+  ACTIVE: 'Il Supervisor ha preso in carico l’intervento',
+  HANDOVER_PENDING: 'Trasferimento simulato in attesa di conferma',
+  HANDOVER_CONFIRMED: 'Trasferimento simulato confermato',
+  RESOLVED: 'Intervento concluso',
+  FALLBACK: 'Nessun Supervisor disponibile',
+};
 
 export function HelperEscalation({
   escalation,
@@ -49,23 +61,44 @@ export function HelperEscalation({
 
   if (!escalation.fallback) {
     return (
-      <StatusBanner
-        title="Safe Escalation"
-        message={
-          escalation.status === 'PENDING_CONFIRMATION'
-            ? 'In attesa del Supervisor. Puoi continuare ad ascoltare.'
-            : escalation.status === 'RESOLVED'
-              ? 'Intervento concluso. Puoi proseguire o terminare la sessione.'
-              : 'Il Supervisor ha preso in carico l’intervento. Continua l’ascolto.'
-        }
-      />
+      <MockupPanel title="Safe Escalation" icon="shield-alert-outline">
+        <View style={styles.step}>
+          <MaterialDesignIcons
+            name="check-circle-outline"
+            size={22}
+            color={mockup.rail}
+            aria-hidden
+          />
+          <Text style={styles.stepCopy}>Richiesta inviata</Text>
+        </View>
+        <View accessibilityLiveRegion="polite" style={styles.step}>
+          <MaterialDesignIcons
+            name={
+              escalation.status === 'PENDING_CONFIRMATION'
+                ? 'clock-outline'
+                : 'check-circle-outline'
+            }
+            size={22}
+            color={mockup.rail}
+            aria-hidden
+          />
+          <Text style={styles.stepCopy}>
+            {interventionStatus[escalation.status]}
+          </Text>
+        </View>
+        <Text style={styles.note}>
+          {escalation.status === 'RESOLVED'
+            ? 'Puoi proseguire o terminare la sessione.'
+            : 'Puoi continuare ad ascoltare.'}
+        </Text>
+      </MockupPanel>
     );
   }
 
   const canReport =
     !escalation.handoverStatus || escalation.handoverStatus === 'CONFIRMED';
   return (
-    <View style={styles.group}>
+    <MockupPanel title="Safe Escalation" icon="shield-alert-outline">
       <StatusBanner
         title="Nessun Supervisor disponibile"
         message="Continua l’ascolto o avvia un trasferimento simulato. Compila il report al termine dell’intervento."
@@ -78,7 +111,14 @@ export function HelperEscalation({
         </AppButton>
       ) : null}
       {showReport && canReport && !recorded ? (
-        <>
+        <View style={styles.report}>
+          <Text
+            accessibilityRole="header"
+            variant="titleMedium"
+            style={styles.stepCopy}
+          >
+            Report dell’intervento
+          </Text>
           <Text>
             Descrivi l’intervento senza riportare la conversazione o dati
             identificativi.
@@ -105,13 +145,25 @@ export function HelperEscalation({
           <AppButton disabled={busy} onPress={() => void saveReport()}>
             Registra il report
           </AppButton>
-        </>
+        </View>
       ) : null}
       {recorded ? (
         <Text accessibilityLiveRegion="polite">Report registrato.</Text>
       ) : null}
-    </View>
+    </MockupPanel>
   );
 }
 
-const styles = StyleSheet.create({ group: { gap: foundations.space.m } });
+const styles = StyleSheet.create({
+  step: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: foundations.space.s,
+    borderRadius: foundations.radius.input,
+    padding: foundations.space.s,
+    backgroundColor: mockup.lavender,
+  },
+  stepCopy: { flex: 1, minWidth: 0, color: mockup.ink },
+  note: { color: mockup.subdued },
+  report: { gap: foundations.space.m, paddingTop: foundations.space.m },
+});

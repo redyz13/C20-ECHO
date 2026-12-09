@@ -5,6 +5,7 @@ import { Text } from 'react-native-paper';
 import { PublicLayout } from '../components/layouts/PublicLayout';
 import { AppButton } from '../components/ui/AppButton';
 import { IconBadge, type EchoIcon } from '../components/ui/IconBadge';
+import { mockup } from '../src/design/mockup';
 import { colors, foundations, typography } from '../src/design/theme';
 
 const features: { icon: EchoIcon; title: string; description: string }[] = [
@@ -138,7 +139,7 @@ const styles = StyleSheet.create({
   hero: {
     borderRadius: foundations.radius.large,
     overflow: 'hidden',
-    backgroundColor: colors.tint,
+    backgroundColor: mockup.lavender,
   },
   wideHero: { flexDirection: 'row' },
   heroCopy: {
@@ -156,7 +157,7 @@ const styles = StyleSheet.create({
     gap: foundations.space.xs,
   },
   channels: {
-    backgroundColor: colors.text,
+    backgroundColor: mockup.rail,
     padding: foundations.space.xl,
     gap: foundations.space.m,
     minWidth: 0,

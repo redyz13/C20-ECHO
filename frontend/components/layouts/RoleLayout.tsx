@@ -1,11 +1,14 @@
 import { useEffect, type PropsWithChildren } from 'react';
-import { Image, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Image, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Text } from 'react-native-paper';
 import { useQuery } from '@tanstack/react-query';
 import { Link, router, usePathname } from 'expo-router';
 import brandMark from '../../assets/logo_echo.png';
 import { colors, foundations } from '../../src/design/theme';
+import { mockup } from '../../src/design/mockup';
+import { useViewportWidth } from '../../src/design/useViewportWidth';
+import { MockupBackdrop } from './MockupSurface';
 import { getRestClient } from '../../src/api/client';
 import { readSessionCredential } from '../../src/auth/session';
 import { getAccessSession } from '../../src/generated/sdk.gen';
@@ -18,7 +21,7 @@ import { NotificationCenter } from '../navigation/NotificationCenter';
 type RoleLayoutProps = PropsWithChildren<{ role: EchoRole }>;
 
 export function RoleLayout({ role, children }: RoleLayoutProps) {
-  const { width } = useWindowDimensions();
+  const width = useViewportWidth();
   const pathname = usePathname();
   const logoutRoute = pathname.replace(/\/$/, '') === '/caller/logout';
   const sessionQuery = useQuery({
@@ -94,128 +97,196 @@ export function RoleLayout({ role, children }: RoleLayoutProps) {
   }
 
   const inConversation = /\/session\/?$/.test(pathname);
-  const operational = role === 'helper' || role === 'supervisor';
   const desktop = width >= foundations.breakpoints.expanded;
-  const showNavigation = !logoutRoute && !inConversation;
-  const sidebar = showNavigation && operational && desktop;
-  const headerNavigation = showNavigation && !operational && desktop;
+  const sidebar = desktop && !logoutRoute;
   const roleLabel = {
-    caller: 'Area personale',
+    caller: 'Area Caller',
     guest: 'Safe Access Path',
     helper: 'Area Helper',
     supervisor: 'Area Supervisor',
   }[role];
+  const logoutHref = role === 'guest' ? '/guest/logout/' : '/caller/logout/';
+
+  function logoutAction(compact: boolean) {
+    const button = (
+      <AppButton
+        kind="text"
+        size="compact"
+        icon="logout"
+        inverted
+        accessibilityLabel="Esci"
+        disabled={inConversation}
+      >
+        {!compact ? 'Esci' : undefined}
+      </AppButton>
+    );
+    return inConversation ? (
+      button
+    ) : (
+      <Link href={logoutHref} asChild>
+        {button}
+      </Link>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.safeArea}>
-      <View style={styles.top}>
-        <View style={[styles.header, sidebar && styles.operatorHeader]}>
-          <View style={styles.identity}>
-            <Image
-              source={brandMark}
-              resizeMode="contain"
-              style={styles.mark}
-              accessible={false}
-            />
-            <View>
-              <Text variant="titleMedium" style={styles.brand}>
-                E.C.H.O.
-              </Text>
-              <Text variant="labelSmall" style={styles.expansion}>
-                {roleLabel}
-              </Text>
+      <MockupBackdrop compact={!desktop} />
+      {!sidebar ? (
+        <View style={styles.top}>
+          <RoleBrand label={roleLabel} compact />
+          {!logoutRoute && !inConversation && session ? (
+            <View style={styles.headerActions}>
+              {role !== 'guest' ? (
+                <NotificationCenter sessionId={session.sessionId} chrome />
+              ) : null}
+              {logoutAction(true)}
             </View>
-          </View>
-          {headerNavigation ? (
-            <RoleNavigation role={role} placement="header" />
-          ) : null}
-          {showNavigation && role !== 'guest' && session ? (
-            <NotificationCenter sessionId={session.sessionId} />
-          ) : null}
-          {showNavigation && operational && !sidebar ? (
-            <Link href="/caller/logout/" asChild>
-              <AppButton kind="text">Esci</AppButton>
-            </Link>
           ) : null}
         </View>
-      </View>
+      ) : null}
       <View style={[styles.body, sidebar && styles.withSidebar]}>
         {sidebar ? (
           <View style={styles.sidebar}>
-            <RoleNavigation role={role} placement="sidebar" />
-            <View style={styles.sidebarFooter}>
-              <Link href="/caller/logout/" asChild>
-                <AppButton kind="text" icon="logout">
-                  Esci
-                </AppButton>
-              </Link>
+            <View>
+              <RoleBrand label={roleLabel} />
+              <RoleNavigation
+                role={role}
+                placement="sidebar"
+                mockupShell
+                locked={inConversation}
+              />
             </View>
+            <View style={styles.sidebarFooter}>{logoutAction(false)}</View>
           </View>
         ) : null}
         <View style={styles.main} role="main">
+          {sidebar && !inConversation && role !== 'guest' && session ? (
+            <View style={styles.desktopActions}>
+              <NotificationCenter sessionId={session.sessionId} chrome />
+            </View>
+          ) : null}
           {children}
         </View>
       </View>
-      {showNavigation && !desktop ? (
+      {!desktop && !logoutRoute ? (
         <View style={styles.mobileNavigation}>
-          <RoleNavigation role={role} placement="bottom" />
+          <RoleNavigation
+            role={role}
+            placement="bottom"
+            mockupShell
+            locked={inConversation}
+          />
         </View>
       ) : null}
     </SafeAreaView>
   );
 }
 
+function RoleBrand({
+  label,
+  compact = false,
+}: {
+  label: string;
+  compact?: boolean;
+}) {
+  return (
+    <View style={compact ? styles.compactBrand : styles.railBrand}>
+      <Image
+        source={brandMark}
+        resizeMode="contain"
+        style={compact ? styles.mark : styles.railMark}
+        accessible={false}
+        aria-hidden
+      />
+      <Text
+        style={compact ? styles.wordmarkCompact : styles.wordmark}
+        accessibilityLabel="E.C.H.O."
+      >
+        E.C.H.O.
+      </Text>
+      {!compact ? <Text style={styles.expansion}>{label}</Text> : null}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  safeArea: { flex: 1, backgroundColor: colors.softSurface },
+  safeArea: { flex: 1, backgroundColor: mockup.canvas },
   top: {
-    backgroundColor: colors.surface,
-    borderBottomWidth: 1,
-    borderColor: colors.hairline,
-  },
-  header: {
-    alignSelf: 'center',
-    width: '100%',
-    maxWidth: foundations.contentWidth,
-    minHeight: 64,
+    backgroundColor: mockup.rail,
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    gap: foundations.space.s,
+    justifyContent: 'space-between',
+    minHeight: 64,
     paddingHorizontal: foundations.space.l,
   },
-  operatorHeader: {
-    maxWidth: '100%',
-    paddingHorizontal: foundations.space.xl,
-  },
-  identity: {
+  compactBrand: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: foundations.space.s,
-    flexShrink: 1,
   },
-  mark: { width: 34, height: 34 },
-  brand: { color: colors.text },
-  expansion: { color: colors.mutedText },
+  railBrand: {
+    alignItems: 'center',
+    paddingTop: 36,
+    paddingBottom: 38,
+    gap: foundations.space.s,
+  },
+  railMark: { width: '64%', height: 148, marginBottom: foundations.space.s },
+  mark: { width: 42, height: 42 },
+  wordmark: {
+    color: colors.surface,
+    fontFamily: 'Roboto_600',
+    fontSize: 33,
+    lineHeight: 40,
+  },
+  wordmarkCompact: {
+    color: colors.surface,
+    fontFamily: 'Roboto_600',
+    fontSize: 19,
+    letterSpacing: 2,
+  },
+  expansion: {
+    color: colors.surface,
+    letterSpacing: 1.6,
+    fontSize: 14,
+    lineHeight: 20,
+    textTransform: 'uppercase',
+  },
+  headerActions: { flexDirection: 'row', alignItems: 'center' },
+  desktopActions: {
+    position: 'absolute',
+    top: 28,
+    right: 28,
+    zIndex: 2,
+    backgroundColor: mockup.panel,
+    borderRadius: 28,
+  },
   body: { flex: 1, minHeight: 0, width: '100%', alignSelf: 'center' },
-  withSidebar: { flexDirection: 'row' },
+  withSidebar: {
+    flexDirection: 'row',
+    padding: foundations.space.l,
+    gap: foundations.space.m,
+  },
   sidebar: {
-    width: foundations.railWidth,
+    width: '20%',
+    minWidth: 188,
+    maxWidth: 264,
     justifyContent: 'space-between',
-    borderRightWidth: 1,
-    borderColor: colors.hairline,
-    backgroundColor: colors.surface,
+    backgroundColor: mockup.rail,
+    borderRadius: foundations.radius.large,
+    paddingHorizontal: foundations.space.m,
   },
   sidebarFooter: {
-    alignItems: 'flex-start',
     borderTopWidth: 1,
-    borderColor: colors.hairline,
-    padding: foundations.space.m,
+    borderColor: mockup.railSelected,
+    paddingTop: foundations.space.s,
+    paddingBottom: foundations.space.l,
   },
   main: { flex: 1, minWidth: 0, minHeight: 0 },
   mobileNavigation: {
     borderTopWidth: 1,
     borderColor: colors.hairline,
-    backgroundColor: colors.surface,
+    backgroundColor: mockup.panel,
   },
   denied: {
     flex: 1,

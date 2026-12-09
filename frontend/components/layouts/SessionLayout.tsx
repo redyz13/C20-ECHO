@@ -1,16 +1,18 @@
 import type { PropsWithChildren, ReactNode } from 'react';
 import { KeyboardAvoidingView, Platform, StyleSheet, View } from 'react-native';
-import { colors, foundations } from '../../src/design/theme';
+import { foundations } from '../../src/design/theme';
 
 type SessionLayoutProps = PropsWithChildren<{
   header: ReactNode;
   actionRegion?: ReactNode;
+  footer?: ReactNode;
 }>;
 
 export function SessionLayout({
   children,
   header,
   actionRegion,
+  footer,
 }: SessionLayoutProps) {
   return (
     <KeyboardAvoidingView
@@ -28,36 +30,33 @@ export function SessionLayout({
             {actionRegion}
           </View>
         ) : null}
+        {footer ? <View style={styles.footer}>{footer}</View> : null}
       </View>
     </KeyboardAvoidingView>
   );
 }
 
 const styles = StyleSheet.create({
-  viewport: { flex: 1, minHeight: 0, backgroundColor: colors.softSurface },
+  viewport: { flex: 1, minHeight: 0, paddingHorizontal: foundations.space.l },
   session: {
     flex: 1,
     minHeight: 0,
     width: '100%',
     maxWidth: foundations.contentWidth,
     alignSelf: 'center',
-    backgroundColor: colors.surface,
-    borderLeftWidth: 1,
-    borderRightWidth: 1,
-    borderColor: colors.hairline,
   },
   header: {
-    padding: foundations.space.l,
-    borderBottomWidth: 1,
-    borderColor: colors.hairline,
+    alignItems: 'center',
+    paddingVertical: foundations.space.m,
   },
   body: { flex: 1, minHeight: 0 },
+  footer: { paddingVertical: foundations.space.s },
   actions: {
-    alignItems: 'flex-end',
-    paddingVertical: foundations.space.s,
-    paddingHorizontal: foundations.space.l,
-    borderTopWidth: 1,
-    borderColor: colors.hairline,
-    backgroundColor: colors.surface,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: foundations.space.s,
+    paddingVertical: foundations.space.m,
   },
 });
